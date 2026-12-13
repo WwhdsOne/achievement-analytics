@@ -1,7 +1,7 @@
 # 命令手册
 
-> 数据获取侧的日常操作速查。口径细节见 `AGENTS.md`，限额见 `docs/sources.md`，
-> 流程讲解见 `docs/data-pipeline.html`。所有命令在项目根目录执行。
+> 数据获取侧的日常操作速查。口径细节见 [项目约定](../AGENTS.md)，限额见 [数据源清单](sources.md)。
+> 除非另有说明，所有命令在项目根目录执行。
 
 面板完整数据下载的配置、次数限制与部署说明见 [数据下载](data-download.md)。
 
@@ -103,10 +103,17 @@ SELECT * FROM quota_status;      -- 各源今日/本月配额余量
 SELECT * FROM rawg_key_status;   -- 逐 key 余额（不含明文）
 ```
 
-## 6. 冒烟与验收
+## 6. 采集结果验收
 
-```bash
-uv run python -m crawler.test_crawl          # 单款游戏六源抓取演示（不走队列、不写库）
+先用 `uv run python -m cleaning.worker --progress` 查看各源进度，再按第 5 节查询剩余缺口。
+需要排查单款游戏时，可按 AppID 查看最近的采集记录。
+
+```sql
+SELECT source, status, fetched_at
+FROM ingest_log
+WHERE appid = 440
+ORDER BY fetched_at DESC
+LIMIT 10;
 ```
 
 ## 7. 场景速查
@@ -123,8 +130,6 @@ uv run python -m crawler.test_crawl          # 单款游戏六源抓取演示（
 | 改了代码想提交 | **项目不维护测试用例**（`tests/` 已于 2026-10-13 删除）：把受影响的命令真跑一遍确认没问题；commit message 用 `<scope>: <中文>` |
 
 ## 8. 状态面板
-
-数据获取阶段汇报见 [HTML汇报](data-acquisition-report.html)，可直接打开，无需服务器；仅展示获取流程与描述性成果，数字注明统计日期。
 
 ```bash
 # 本机起面板（Go 只读后端，前端已 embed 进二进制）；端口已占用时换另一个。

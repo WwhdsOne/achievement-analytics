@@ -46,19 +46,8 @@ uv run python -c "import hashlib,json; from pathlib import Path; p=Path('reports
 
 - 开发副本：141项搜索、图谱评分、多游戏、查询接口及页面契约回归通过。
 - 私有交付模块：15项新增行为测试通过；覆盖中文简称、与名称合并去重、分页、缺失 AppID、资格不足、英文与数字兼容、全半角、搜索后原始名称与评分不受污染。
-- 本机冻结快照完整实测：114个词全部通过 HTTP 命中；3款示例单游戏推荐的 AppID/分数与原图谱评分器一致；桌面1440×1000和手机390×844各5项搜索选择、联合推荐、布局与标签基线操作通过，无浏览器错误。共127项检查，33份私有来源摘要通过。实测脚本为 `tests/check_search_aliases.py`，摘要见 `reports/search-alias-verification.json`。
+- 本机冻结快照完整实测：114个词全部通过 HTTP 命中；3款示例单游戏推荐的 AppID/分数与原图谱评分器一致；桌面1440×1000和手机390×844各5项搜索选择、联合推荐、布局与标签基线操作通过，无浏览器错误。共127项检查，33份私有来源摘要通过。摘要见 [搜索验证记录](../reports/search-alias-verification.json)。
 
 验证输入是已有50,925款游戏的冻结快照，不是本次实时云库抽取；数据库加载代码未改。本次没有数据库访问、Git提交、推送或统一小组网站集成。冷门游戏仍需后续补充。既有导航和数据库验收文档保留为历史证据，不把旧“31份源码原样”说明当成本次新搜索功能的验收。
-
-复测（pytest 与 Playwright 是开发验收工具，未新增运行时依赖）：
-
-```powershell
-# 在小组仓库根目录；使私有模块可导入
-$env:PYTHONPATH=(Resolve-Path result/ZZY).Path
-uv run python -X utf8 -m pytest result/ZZY/tests/test_search_aliases.py --import-mode=importlib --basetemp result/ZZY/runtime/pytest-aliases -q
-uv run --with playwright python -X utf8 result/ZZY/tests/check_search_aliases.py --data-root result/ZZY/data/processed/recommendation
-```
-
-浏览器脚本使用本机 Google Chrome；第二条要求显式本地快照和图谱目录齐全，只读读取该输入，临时启动本机随机端口并在结束后关闭。
 
 最新界面复测：按用户要求保留原搜索框与结果样式，移除额外别名说明和匹配标记；完整127项检查再次通过，桌面/手机均确认无额外别名标记。

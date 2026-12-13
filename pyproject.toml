@@ -28,12 +28,4 @@ dependencies = [
 
     # 归因
     "shap>=0.46",
-
-    # 测试
-    "pytest>=8.0",
 ]
-
-[tool.pytest.ini_options]
-# 只收集 tests/ 下的用例。不加这条时 pytest 会把 crawler/test_crawl.py
-# （抓取演示脚本，靠 `uv run python -m crawler.test_crawl` 运行）也当成用例文件收集。
-testpaths = ["tests"]

@@ -16,7 +16,7 @@
 | 两份数据库的结构、来源和用途 | [WWH 分析主库](docs/DATABASE_WWH.md) · [LYX 原数据库](docs/DATABASE_LYX.md) |
 | DeepSeek 分类程序与数据获取沿革 | [PROCESS.md](docs/PROCESS.md) · [process 入口](process/README.md) |
 | 源表、结果表、交接包和复算需要哪些数据 | [delivery 说明](analysis/delivery/README.md) · [交接审查](analysis/delivery/AUDIT.md) |
-| 交付后续与其他文档 | [交付规划](docs/plan.md) · [docs 导航](docs/README.md) |
+| 其他文档 | [docs 导航](docs/README.md) |
 
 ## 当前进度
 

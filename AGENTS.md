@@ -14,8 +14,7 @@ Steam 成就数据分析，**总目标：分析用户和玩家更愿意玩什么
 ```
 crawler/    每个数据源一个模块（http.py 共享限速层 · config.py 配置 · registry.py 源注册表
             · store_applist.py 全量 appid · store_search.py 商店枚举
-            · steam_api.py · steamspy.py · rawg.py）；
-            test_crawl.py 是单款游戏抓取演示，用 `uv run python -m crawler.test_crawl` 跑
+            · steam_api.py · steamspy.py · rawg.py）
 cleaning/   抓取编排与入库，**产物是 PostgreSQL 数据仓库**，不是 data/processed
             · schema.sql 数据库唯一真源（表 / 视图 / 源清单）· db.py 连接与 apply_schema
             · writers.py 单源抓取+入库 · seed.py 灌全量游戏 · worker.py gap 驱动回填

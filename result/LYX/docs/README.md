@@ -15,7 +15,6 @@
 | [DATABASE_WWH.md](DATABASE_WWH.md) | 当前主分析源，八表、JSON路径、剧情数组顺序、198/183/142/181样本 |
 | [DATABASE_LYX.md](DATABASE_LYX.md) | 原本地六表、当前覆盖、HLTB/hard_ratio、前1000迁移摘要和连接 |
 | [PROCESS.md](PROCESS.md) | 合并后的数据获取沿革、当前DeepSeek五模块、prompt/响应/门槛/超时/存储与清理说明 |
-| [plan.md](plan.md) | 当前交付重心与文档入口，不重复分类工程细节 |
 | [experiments.md](experiments.md) | 分析实施与审查记录；分类历史保留必要摘要与带时间进度 |
 | [T0Pre](../analysis/T0Pre/README.md) | 原有三图只读复现与highest基线 |
 | [T1技术说明](../analysis/T1Core/README.md) | 数据表、程序参数、分组与保护规则 |
