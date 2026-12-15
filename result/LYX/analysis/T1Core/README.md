@@ -1,8 +1,8 @@
 # T1Core：主线指标、类型、过程与时长分析
 
-实施日期：2026-10-16。负责人：刘宇翔。已完成[data_plan](../../docs/data_plan.md)中的专题1指标准备、游戏对比、专题2类型阶段、专题3完整过程和专题4固定69款时长分析。任务5口碑与任务6同类参照已在[T2Sum](../T2Sum/README.md)完成，交接与审查见[delivery](../delivery/README.md)。当前图集统一位于[figures](figures/README.md)，编号01～15。
+任务 1 生成公共指标，任务 2～4 分别分析玩法类型、完整过程和时长。图 01～15 与对应表格见[图集](figures/README.md)和[结果目录](output)。下游口碑与同类参照见 [T2Sum](../T2Sum/README.md)。
 
-阅读入口：[INSTRUCT.md](../../docs/INSTRUCT.md)已统一汇总T1Core与T2Sum六项任务、完整命令、逐图读法、实际例子和解释边界；[DEPLOY.md](../../docs/DEPLOY.md)交接网页布局、交互与数据方案，包含任务4固定69款高亮、任务5评分口径与任务6参照条件切换和缺失处理。部署与前端交互由组长后续实施，文中明确区分已有能力与建议新增；本README继续作为程序参数、字段与保护规则的技术参考。
+[读图与命令](../../docs/INSTRUCT.md) · [研究设计](../../docs/ANALYSIS.md#一研究设计与分工) · [网页用法](../../WEB/README.md)
 
 ## 运行
 
@@ -59,7 +59,7 @@ uv --cache-dir analysis/T1Core/runtime/uv-cache run --frozen --no-sync python -X
 
 图片默认集中在 `figures/`，五款示例命名为`01_game_stages.png/.svg`；其他选择使用`01_game_stages_<选择摘要>_<view>`，避免长文件名及相互覆盖。实际绘图长表CSV及来源JSON仍位于`output/comparisons`，以完整AppID顺序和view命名。相同选择与view重复运行会覆盖同名结果；`--output`可指定T1Core内其他目录。每次绘图先验证底表文件哈希，直接读取已有指标，不重新prepare、不改CSV底表、不写数据库或T0Pre。
 
-示例：[五款游戏对比PNG](figures/01_game_stages.png)、[SVG](figures/01_game_stages.svg)。长表及来源JSON为本地忽略产物，图片可以跟踪。自定义`--output`时图输出到该目录的`figures/`，不覆盖默认图集；来源JSON的输出哈希路径相对于JSON所在目录解析。
+图 01 示例提供 [PNG](figures/01_game_stages.png)、[SVG](figures/01_game_stages.svg)、[长表](output/comparisons/compare_1593500_220240_367520_489830_424840_both.csv)和[来源记录](output/comparisons/compare_1593500_220240_367520_489830_424840_both.json)。自定义 `--output` 时图片写入该目录的 `figures/`。来源记录里的哈希路径相对于 JSON 所在目录解析。
 
 ## 专题2：类型与阶段差异
 
@@ -105,9 +105,7 @@ uv --cache-dir analysis/T1Core/runtime/uv-cache run --frozen --no-sync python -X
 
 图面标题明确“主类型分组”或“完整多标签分组”，保留原两套口径。样本来源单独一行小字置于图底，其下简要注明分组方式、n为游戏数、逐游戏计算/组内中位数、阈值和解释。01与07分别注明所选游戏和案例筛选规则；全部图使用统一底部注释布局，文件名与数值不变。
 
-数值、标签、成员、缺失、区间小样本规则、图中数值及旧prepare/compare入口通过真实运行与离线核查，记录见[runtime/type_analysis_acceptance.json](runtime/type_analysis_acceptance.json)。CSV/manifest/runtime继续Git忽略，图和聚合报告可跟踪；无需新增依赖。
-
-2026-10-16图集整理：上述统计验收保留为原始实施记录；当前图片路径、编号、人名清理、来源哈希与数值文件不变的最新核验见[runtime/figure_cleanup_acceptance.json](runtime/figure_cleanup_acceptance.json)。默认图集7组PNG/SVG集中于figures，来源哈希的相对路径按manifest/JSON所在目录解析。
+统计表、成员关系和清单见[类型结果](output/type_analysis)。六组图统一放在 [figures](figures/README.md)，按清单所在目录解析相对路径。历史数值、缺失和小样本检查见[实验记录](../../docs/experiments.md)。
 
 ## 专题3：完整主线过程与相邻区间
 
@@ -145,9 +143,9 @@ uv --cache-dir analysis/T1Core/runtime/uv-cache run --frozen --no-sync python -X
 
 每个实际分组输出两张PNG/SVG：08完整曲线叠加，右侧按颜色列游戏名、原始首覆盖、全程比与最大相对差距；09每款一个独立相邻区间面板，末组单款照常输出。默认图片放`figures/trajectory_comparisons/<分组摘要>/`，数据放`output/trajectory_comparisons/<分组摘要>/`，不覆盖固定01～15。摘要由有序AppID及实际分组生成，同一分组重跑覆盖其自身产物；自定义`--output`时图片隔离到其`<分组摘要>/figures`。
 
-实现为[compare_trajectory.py](compare_trajectory.py)。`query_trajectory(selectors, kind="mixed", games_per_group=None, group_count=None)`只读返回结构化数据，不画图、不写文件，可供后续网页薄封装调用；selectors可为AppID整数/字符串或名称。返回selection分组信息、每组游戏的appid/name_en/name_zh、过程摘要、完整节点和相邻区间，缺失为null、比例内部0～1；当前仍校验指标快照并读取借用库名称，尚未新增HTTP服务。
+[compare_trajectory.py](compare_trajectory.py) 的 `query_trajectory(selectors, kind="mixed", games_per_group=None, group_count=None)` 接收 AppID 或名称，只读返回分组、游戏信息、完整节点和相邻区间。比例为 0～1，缺失为 `null`。函数校验指标快照并读取 WWH 库核对名称。
 
-绘图入口另存`data.json`供网页读取，以及selected_nodes.csv、selected_profiles.csv、selected_adjacent.csv、报告与来源manifest；完整成就名称、原数组位置、最大值并列标记均保留。1～5款真实示例与分组效果见[自选图集](figures/trajectory_comparisons/README.md)，核验记录见[runtime/trajectory_selection_acceptance.json](runtime/trajectory_selection_acceptance.json)。
+绘图命令另存 `data.json`、`selected_nodes.csv`、`selected_profiles.csv`、`selected_adjacent.csv`、报告和清单。完整名称、原数组位置及最大值并列标记均保留。见[自选图集](figures/trajectory_comparisons/README.md)。网页直接处理内嵌序列。
 
 ### 计算与范围
 
@@ -177,8 +175,6 @@ uv --cache-dir analysis/T1Core/runtime/uv-cache run --frozen --no-sync python -X
 | [report.md](output/trajectory_analysis/report.md) | 完整节点名称、实际案例数值、计算与解释边界 |
 | [manifest.json](output/trajectory_analysis/manifest.json) | 来源、参数、计数、旧图保护、程序与产物哈希 |
 
-运行前后保护两份数据库、T0Pre/T2/T3、原底表、比较/类型结果和01～07图片；新图不覆盖旧图。独立CSV核查与边界验证见[runtime/trajectory_acceptance.json](runtime/trajectory_acceptance.json)。不增加依赖或API请求。
-
 ## 专题4：主线参考耗时、平均游玩时长与推进
 
 从 `result/LYX` 执行：
@@ -194,9 +190,9 @@ uv --cache-dir analysis/T1Core/runtime/uv-cache run --frozen --no-sync python -X
 所有主图均为同一69款，按原排名顺序冻结AppID，清单SHA256为`48d3f0600fbbb2cbaff4e1ffe3df9d330af35ab6ec70e384906a9161ff82e4a9`。
 
 - 主线、三节点与阶段推进继续读取既有指标表，固定主范围198款，其中三节点183款。
-- HLTB `main_hours`只读旧本地库`database/achievements.sqlite`，再叠加人工确认输入。原快照198款中正值75、NULL85、本地未匹配37、零值1；补充后三款NULL转为分析层有效值，正值78、NULL82；完整三节点且HLTB正值由68变71。本地未匹配不等于HLTB网站无数据。
-- RAWG `playtime`读取借用库games.payload.rawg，并与旧库playtime逐项核对这68款；两份副本当前完全一致。原快照有3款RAWG缺失，人工补充God of War后仅2款仍缺失；再增加3款HLTB，最终共同样本69款，不补零或用一类时长填补另一类。
-- 按负责人授权的研究口径，RAWG作为用户平均游玩时长，HLTB作为主线参考耗时，均为小时。R=`playtime/main_hours`，53款R<1、16款R>=1；R不是个人主线完成度或通关后游玩量。
+- 原库 198 款中，HLTB 主线耗时为正的有 75 款，NULL 85 款，零值 1 款，未匹配 37 款。完整三节点中有 68 款主线耗时为正，程序逐款核对两库 RAWG 时长副本，其中 65 款平均时长为正。
+- 2026 年 10 月 20 日确认的[时长补充表](inputs/manual_duration_supplements.csv)包含三款游戏各三项 HLTB 耗时和《战神》RAWG 15 小时。原 65 款全部保留。补充后三节点中有 71 款主线耗时为正，另有 2 款缺 RAWG，最终比较 69 款。
+- [RAWG](https://rawg.io/) 表示平均游玩时长，HLTB 表示参考耗时，单位均为小时。`R=playtime/main_hours`，53 款小于 1，16 款至少为 1。该比值不能解释为个人完成度。
 - 名称按同AppID交叉核对，出现差异或RAWG副本不一致时停止，不自动按名称改配；两份数据库只读事务，不合并或回写。不做类型分组、着色、拟合或对照。
 
 ### 统计与图
@@ -226,9 +222,9 @@ HLTB四个预先规定区间≤5、>5～15、>15～30、>30小时分别10、30�
 | [report.md](output/duration_analysis/report.md) | 全部实际统计、图、来源与解释边界 |
 | [manifest.json](output/duration_analysis/manifest.json) | 样本、两源指纹、参数、保护核验和产物哈希 |
 
-两类时长与成就覆盖的来源口径不同，不宣称来自同一批玩家。69款是有效交集，不代表全部Steam；R含HLTB分母，因此保留两种原始时长独立分析作对照。相关和样本重采样区间不证明因果，也不覆盖模型标注误差；不把全程推进比当日留存。所有原底表、01～09图、其他分析结果、数据库和共享依赖文件保持不变。独立数值、区间、边界和图面核验见[runtime/duration_acceptance.json](runtime/duration_acceptance.json)。
+69 款游戏中，主线参考耗时、平均游玩时长、平均时长与主线参考耗时之比与全程推进的 ρ 分别为 −0.364、+0.289、+0.652。比值带入了分母信息，三个来源也未按玩家匹配。详细结果见[时长相关表](output/duration_analysis/time_correlations.csv)。
 
-### 补充14～15：主线＋支线与全收集参考耗时
+### 补充14～15：主线＋额外内容与全收集参考耗时
 
 从LYX运行独立补充入口，仅生成14～15，不重跑或覆盖10～13：
 
@@ -236,18 +232,16 @@ HLTB四个预先规定区间≤5、>5～15、>15～30、>30小时分别10、30�
 uv --cache-dir analysis/T1Core/runtime/uv-cache run --frozen --no-sync python -X utf8 -B analysis/T1Core/analyze_duration_references.py
 ```
 
-沿用13号图的同69款、原全程推进比与案例规则；只读旧库`games_time.extra_hours`和`completionist_hours`并叠加人工确认的HLTB补空值，有效输入两列均69款正值，顺序异常0。前者对应HLTB Main + Extras（主线＋额外内容，此处简称主线＋支线），后者对应Completionist完整游玩参考（此处简称全收集），不等于Steam全成就耗时。
+沿用图 13 的 69 款游戏、全程推进比和案例规则。读取 `games_time.extra_hours` 与 `completionist_hours`，叠加人工确认的耗时后，两列均有 69 个正值。Main + Extras 指主线加额外内容，包含支线等目标。Completionist 指全收集参考耗时，和 Steam 全成就要求可能不同。
 
 | 图 | 横轴 | 纵轴 | R<1 / R>=1 |
 |---|---|---|---|
-| [14_extra_time_ratio](figures/14_extra_time_ratio.png) | playtime / extra_hours | 原全程推进比p_f/p_s | 60 / 5款 |
-| [15_completionist_time_ratio](figures/15_completionist_time_ratio.png) | playtime / completionist_hours | 原全程推进比p_f/p_s | 63 / 2款 |
+| [14_extra_time_ratio](figures/14_extra_time_ratio.png) | playtime / extra_hours | 原全程推进比p_f/p_s | 64 / 5 款 |
+| [15_completionist_time_ratio](figures/15_completionist_time_ratio.png) | playtime / completionist_hours | 原全程推进比p_f/p_s | 67 / 2 款 |
 
 Spearman、整行游戏Bootstrap 2000次、种子42与13号图完全一致，两个相关系数分别+0.652和+0.630。案例仍按四象限取极端值；全收集图的“R>=1且推进低于中位数”象限为0款，明确留空，不改变阈值。纵轴没有改成支线或全收集完成率，时长比也不代表个人内容完成比例。
 
 实现为[analyze_duration_references.py](analyze_duration_references.py)，默认新增[output/duration_references报告](output/duration_references/report.md)、reference_cohort.csv（69款原值与两个新比值）、reference_correlations.csv（两项关联及区间）、reference_cases.csv（按reference_field区分案例，time_ratio为该参考口径的比值）与manifest.json。支持`--output`指定T1Core内独立目录，图随之放其figures；拒绝覆盖旧分析和默认图集目录。
-
-原duration入口及其完整产物保持不变；01～13图、两份数据库、底表、T0Pre和共享依赖文件均保持不变。来源、数值、区间、图面和旧产物保护核验见[runtime/duration_references_acceptance.json](runtime/duration_references_acceptance.json)。
 
 ## 数据来源与范围
 
@@ -256,7 +250,7 @@ Spearman、整行游戏Bootstrap 2000次、种子42与13号图完全一致，两
 - 当前清单SHA256：`26b6a452b72e9466bced793868e7af8bd01c15980cf9bb4e27ab0799316f477b`。它是AppID数组的canonical JSON SHA256，不是CSV文件的SHA256。
 - 复用T0Pre的storage只读连接、story_curve筛选和参数；只调用计算函数，不调用T0Pre的analyze入口或文件写入函数。
 - 仅查询这198款的游戏、成就、分类、剧情和游戏维度，逐款重算曲线并与T0Pre完全比较；不重跑1000款分析、不重新分类，不套用旧LYX八类关系表。
-- 游戏主类型来自`game_labels.payload.gameplay[0]`；`gameplay_labels`保存其闭集玩法列表，竖线分隔。本次未把自由文本题材等维度强行整理为新分类。
+- 游戏主类型来自`game_labels.payload.gameplay[0]`；`gameplay_labels`保存其闭集玩法列表，竖线分隔。自由文本题材不参与玩法分组。
 
 ## 数组位置中位节点：主口径
 
@@ -311,18 +305,14 @@ WWH选样基准为highest；T1新增三节点比值的分母为首节点。两�
 
 `ending_type`、`end_candidate_count`、`end_max_tie_count`保留WWH结局代理信息。`model_all_later_requires_start`仅表示所有后续选中节点的模型标记，不是人工证明。
 
-CSV使用UTF-8 BOM，缺失值为空、布尔值为true/false；数值保留浮点精度，不提前四舍五入。Excel公式前缀文本加单引号，仅影响CSV展示安全，不改源数据。CSV与详细manifest作为运行产物忽略，说明、程序和聚合报告可以跟踪。
+CSV 使用 UTF-8 BOM，缺失留空、布尔值为 `true/false`，数值保留浮点精度。公式前缀文本在 CSV 中加单引号，不改源数据。正式 CSV、JSON 与清单随 `output` 保存，运行缓存和验收中间文件留在 `runtime`。
 
 ## 实际结果与边界
 
 当前198款中：183款具备完整三节点，15款只有首末节点；统一结局120款、多结局78款；无start9款、多个start7款。唯一首位start且三节点齐全的对照子集170款，不替换主范围。
 
-prepare每轮均核对：198款及顺序不变、重算曲线与T0Pre一致、节点身份唯一、中点不与首末重复、缺失不补零、前后段乘积等于全程比、代表结局与WWH原指标一致，以及数据库/T0Pre核心文件/T2Depth/T3Sum前后指纹不变。compare/types读取并校验prepare产物，不改原底表。无新增数据库表、写库或模型调用。
+`prepare` 核对 198 款顺序与 T0 曲线，检查节点身份、首中末位置、缺失处理、前后段乘积与全程比、代表结局及受保护文件指纹。`compare` 和 `types` 读取并校验底表。
 
 这些指标描述模型标注主线节点的聚合覆盖差异，不直接代表用户留存或弃坑；没有节点包含关系证据时不解释为条件玩家比例。不同游戏节点密度、首节点和代表结局的含义仍可能不同。
 
-报告中各项游戏级中位数分别使用该字段的有效游戏集合，不能将这些汇总中位数互除来代替逐游戏比值，也不能将它们连成同一批玩家的留存轨迹。离线边界与CSV核验记录见 [runtime/acceptance.json](runtime/acceptance.json)。
-
-## 2026年10月20日任务4补充
-
-原65款加4款人工补充形成69款。10个值保存在[人工时长输入](inputs/manual_duration_supplements.csv)，两份数据库不变。10～15图、结果表、来源清单和网页同步更新；默认预选Hollow Knight、奥德赛、33号远征队、God of War、艾尔登法环。全程推进相关：主线比+0.652、主线加额外内容比+0.652、全收集比+0.630。任务5和任务6原样本、原统计不变。
+各指标分别取有效游戏的中位数，不能用中位数相除代替逐款求比值，也不能把汇总点连成同一批玩家的轨迹。历史复核见[实验记录](../../docs/experiments.md)。

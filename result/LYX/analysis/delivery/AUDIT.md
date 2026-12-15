@@ -34,7 +34,7 @@
 | LYX.games | 161 | 同AppID名称核对；37款不在旧LYX样本中 |
 | LYX.games_time | 161 | HLTB主线/主线＋支线/全收集与RAWG副本核对 |
 
-摘录用于解释198款分析依赖，不是两份原库的完整备份，不含T0全1000款复算需要的所有输入。`analysis_runs`不逐行导出：T0复现及本轮manifest已保存计算结果和参数，但当前适配器仍要求原库有该表。具体字段与类别区别见[WWH库说明](../../docs/DATABASE_WWH.md)、[LYX库说明](../../docs/DATABASE_LYX.md)。
+摘录用于解释198款分析依赖，不是两份原库的完整备份，不含T0全1000款复算需要的所有输入。`analysis_runs`不逐行导出：T0复现及本轮manifest已保存计算结果和参数，但当前适配器仍要求原库有该表。具体字段与类别区别见[WWH库说明](../../docs/DATA_SOURCES.md#wwh-冻结快照)、[LYX库说明](../../docs/DATA_SOURCES.md#lyx-个人数据库)。
 
 ## 保留的分析限制
 
@@ -48,4 +48,4 @@
 
 删除process/runtime（2862文件、1284074550字节）、process/old（6文件）、旧字节码、孤立临时CSV和已完成的导入/迁移入口；不转存整份旧缓存。删除前已只读确认没有活跃DataAgent进程。保留五个DeepSeek模块，以及它们仍在使用的累计datacache.csv和低分failure_data.csv。两份累计CSV的旧source_csv/receipt路径只是历史出处文本，指向已清理运行目录的记录现在不可回放；不再宣称旧请求逐次审计材料仍完整。
 
-清理后首次显式classify/check-connection会创建新的process/runtime；plan不创建。SQLite已写入结果及默认跳过规则保留；未入库的旧原始响应、旧备份和本地请求缓存已删除，不能再按旧receipt恢复。当前累计CSV不是API缓存，也不自动回灌SQLite。未来任务仍保存新receipt、报告和写前备份。已清理功能与当前命令统一见[PROCESS](../../docs/PROCESS.md)。
+清理后首次显式classify/check-connection会创建新的process/runtime；plan不创建。SQLite已写入结果及默认跳过规则保留；未入库的旧原始响应、旧备份和本地请求缓存已删除，不能再按旧receipt恢复。当前累计CSV不是API缓存，也不自动回灌SQLite。未来任务仍保存新receipt、报告和写前备份。已清理功能与当前命令统一见[分类说明](../../docs/DEEPSEEK_CLASSIFICATION.md)。
