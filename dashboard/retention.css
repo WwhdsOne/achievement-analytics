@@ -33,7 +33,7 @@
 #retentionReport.is-fullscreen {
   position: fixed; inset: 0; z-index: 60; overflow: hidden;
   display: flex; flex-direction: column; gap: 10px;
-  background: #E3E2DC; padding: 12px 16px 14px;
+  background: var(--GRID); padding: 12px 16px 14px;
 }
 #retentionReport.is-fullscreen .ret-intro { padding-bottom: 0; }
 #retentionReport.is-fullscreen .ret-lead { font-size: 12px; }

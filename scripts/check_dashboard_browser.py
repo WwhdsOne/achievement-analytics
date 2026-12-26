@@ -9,21 +9,16 @@ from pathlib import Path
 from playwright.sync_api import Page, expect, sync_playwright
 
 
-def open_search_tab(page: Page) -> None:
-    """探索页默认停在「发现游戏」，搜索表单在另一个标签页里。"""
-    page.locator('[data-explore-tab="search"]').click()
-    expect(page.locator("#exploreInput")).to_be_visible()
-
-
-def open_discover_tab(page: Page) -> None:
-    """切回「发现游戏」标签页，供发现列表与随便逛逛使用。"""
-    page.locator('[data-explore-tab="discover"]').click()
+def open_discovery(page: Page) -> None:
+    """通过主导航返回常驻搜索框和发现列表。"""
+    page.locator("#tabAnalysis").click()
+    page.wait_for_function("location.hash === '#explore'")
     expect(page.locator("#discoveryGames")).to_be_visible()
 
 
 def lookup_game(page: Page, value: str, appid: int) -> None:
     """从统一搜索框打开游戏，并等待真实详情完成。"""
-    open_search_tab(page)
+
     page.locator("#exploreInput").fill(value)
     page.locator("#exploreSearchBtn").click()
     expect(page.locator(".game-story-header")).to_be_visible(timeout=30000)
@@ -37,6 +32,71 @@ def check_overflow(page: Page) -> None:
     assert not page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"), (
         "horizontal overflow"
     )
+
+
+def check_home(page: Page, url: str) -> None:
+    """复用首页本次总览响应，核对采集规模、标签口径和窄屏布局。"""
+    with page.expect_response("**/api/overview") as pending:
+        page.goto(url + "/#explore", wait_until="networkidle")
+    response = pending.value
+    assert response.ok, response.status
+    counts = response.json()["counts"]
+    launch = page.get_by_role("button", name="进入驾驶舱")
+    expect(launch).to_be_in_viewport(ratio=1)
+    expect(page.locator("#arcadeBtn")).to_contain_text("星舰突击")
+
+    def check_numbers(section: str, *fields: str) -> None:
+        for field in fields:
+            node = page.locator(f'{section} [data-count="{field}"]')
+            expect(node).to_be_visible()
+            expect(node).to_have_text(f"{counts[field]:,}")
+
+    check_numbers(".stats", "games", "achievements", "game_tags")
+    check_numbers(
+        ".collection dl",
+        "fetch_tasks",
+        "ingest_log",
+        "store_search_games",
+        "steam_appdetails",
+        "steamspy_games",
+        "rawg_games",
+    )
+    expect(page.locator("#captureTime")).to_contain_text("单位为条")
+    details = page.locator(".collection details")
+    summary = details.locator("summary")
+    expect(summary).to_have_text("统计口径与标签明细")
+    queue = details.locator('a[href="#queue"]')
+    expect(queue).to_be_hidden()
+    check_overflow(page)
+    summary.click()
+    expect(queue).to_be_visible()
+    expect(details).to_contain_text("同一游戏可出现在多个来源中")
+    expect(details).to_contain_text("SteamSpy")
+    check_numbers(".collection details", "tag_relations", "distinct_tags")
+    check_overflow(page)
+    viewport = page.viewport_size
+    if viewport and viewport["width"] <= 390:
+        page.set_viewport_size({"width": 568, "height": 320})
+        page.evaluate("window.scrollTo(0, 0)")
+        expect(launch).to_be_in_viewport(ratio=1)
+        for width in (viewport["width"], 320):
+            page.set_viewport_size({**viewport, "width": width})
+            check_overflow(page)
+            # 页面可能使用 overflow-x: clip，单看根节点宽度会漏掉被裁切的数字。
+            clipped = page.locator(
+                ".stats a, .collection, .collection dl div"
+            ).evaluate_all(
+                """nodes => nodes.filter(node => {
+                  const box = node.getBoundingClientRect();
+                  return box.left < -1 || box.right > innerWidth + 1 ||
+                         node.scrollWidth > node.clientWidth + 1;
+                }).map(node => node.innerText)"""
+            )
+            assert not clipped, (width, clipped)
+        page.set_viewport_size(viewport)
+    summary.click()
+    expect(queue).to_be_hidden()
+    page.evaluate("window.scrollTo(0,0)")
 
 
 def main() -> None:
@@ -66,7 +126,7 @@ def main() -> None:
             # 验证总览与探索在词云 CDN 不可达时仍正常工作。
             page.route("https://cdn.jsdelivr.net/**", lambda route: route.abort())
             page.on("pageerror", lambda error: errors.append(str(error)))
-            page.goto(args.url + "/#explore", wait_until="networkidle")
+            check_home(page, args.url)
             expect(page.locator("#discoveryGames .explore-game").first).to_be_visible(
                 timeout=30000
             )
@@ -96,7 +156,6 @@ def main() -> None:
                     page.locator("#discoveryGames .explore-game").first
                 ).to_be_visible(timeout=30000)
 
-            open_search_tab(page)
             page.locator("#exploreInput").fill("Hollow Knight")
             page.locator("#exploreSearchBtn").click()
             expect(
@@ -167,7 +226,7 @@ def main() -> None:
                 expect(page.locator("#achievementPageNote")).to_contain_text("220 页")
 
             lookup_game(page, "367520", 367520)
-            open_discover_tab(page)
+            open_discovery(page)
             with page.expect_response("**/api/explore?mode=random"):
                 page.locator("#randomGame").click()
             page.wait_for_function("!document.getElementById('randomGame').disabled")
@@ -205,14 +264,20 @@ def main() -> None:
             page.goto(args.url + "/#game", wait_until="networkidle")
             page.wait_for_function("location.hash === '#explore'")
             results.append(
-                {"viewport": label, "search": True, "overview": True, "overflow": False}
+                {
+                    "viewport": label,
+                    "search": True,
+                    "overview": True,
+                    "collection": True,
+                    "overflow": False,
+                }
             )
             page.close()
 
         page = context.new_page()
         page.route("https://cdn.jsdelivr.net/**", lambda route: route.abort())
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(args.url + "/#explore", wait_until="networkidle")
+        check_home(page, args.url)
         page.route(
             "**/api/game?appid=999999999",
             lambda route: route.fulfill(
@@ -229,7 +294,7 @@ def main() -> None:
                 body='{"error":"not found"}',
             ),
         )
-        open_search_tab(page)
+
         page.locator("#exploreInput").fill("999999999")
         page.locator("#exploreSearchBtn").click()
         expect(page.locator("#gameStory")).to_contain_text("尚未收录", timeout=30000)
@@ -246,7 +311,7 @@ def main() -> None:
                 body='{"error":"unavailable"}',
             ),
         )
-        open_discover_tab(page)
+        open_discovery(page)
         page.locator('[data-discovery="free"]').click()
         expect(page.locator('[data-retry="discovery"]')).to_be_visible()
         page.unroute("**/api/explore?mode=free")
@@ -271,6 +336,8 @@ def main() -> None:
                 content_type="application/json", body=json.dumps(extra)
             ),
         )
+        # 新会话避免复用本页上一次查询的映射状态。
+        page.goto(args.url + "/#explore/game/367520")
         page.reload(wait_until="networkidle")
         expect(page.locator("#gameStory")).to_contain_text("成就名称映射待核对")
         assert page.locator(".achievement-tile").count() == 0
@@ -298,6 +365,8 @@ def main() -> None:
                 body='{"error":"unavailable"}',
             ),
         )
+        # 首页已预取总览。先离开当前文档，避免切换哈希时命中前端五分钟缓存。
+        page.goto("about:blank")
         page.goto(args.url + "/#overview", wait_until="domcontentloaded")
         expect(page.locator("#overviewRetry")).to_be_visible()
         page.unroute("**/api/overview")

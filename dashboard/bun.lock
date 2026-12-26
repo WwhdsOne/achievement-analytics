@@ -1,0 +1,18 @@
+{
+  "lockfileVersion": 1,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "achievement-atlas",
+      "dependencies": {
+        "three": "0.180.0",
+        "wordcloud": "1.2.2",
+      },
+    },
+  },
+  "packages": {
+    "three": ["three@0.180.0", "https://registry.npmmirror.com/three/-/three-0.180.0.tgz", {}, "sha512-o+qycAMZrh+TsE01GqWUxUIKR1AL0S8pq7zDkYOQw8GqfX8b8VoCKYUoHbhiX5j+7hr8XsuHDVU6+gkQJQKg9w=="],
+
+    "wordcloud": ["wordcloud@1.2.2", "https://registry.npmmirror.com/wordcloud/-/wordcloud-1.2.2.tgz", {}, "sha512-fUnDsGrHXou+49j1OeKaC7nOeZPx+sWjIet0L/j6eAcm0nXy+a+AuUs/iDAX4PLBg1Zc6wgXWXhoXdQsXRWAEw=="],
+  }
+}

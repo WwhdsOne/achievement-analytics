@@ -1,6 +1,6 @@
 # 研究成果接入
 
-入口：`/#research/recommendation`。顶部「研究成果」用**横向标签条**切换五个方向，一次只显示一个方向，不再用左侧目录栏；标签只放序号与短名（如「04 实际完成曲线」），全名与负责人在 `title` 提示和正文标题里，窄屏时标签条内部横向滚动。标签由 `research.js` 的 `topics` 渲染，`#researchNav` 与 `aria-current="page"` 是验收脚本的定位锚点，改动时保留。
+从 `/#research/recommendation` 进入研究成果。顶部标签切换五个方向，窄屏下分行显示，正文标注完整题目和负责人。
 
 页面顶部保留「游戏探索」「数据全景」「队列总览」直达链接。推荐与搜索结果使用 Steam 游戏封面，封面可点击进入原 dashboard 的单款详情；推荐卡片另有 Steam 商店链接。封面不可用时保留游戏名占位。
 
@@ -12,7 +12,7 @@
 | 游戏画像聚类 | 耶美田 | 五类占比、解锁率分布、类型关联、热门作品与 PCA 原图 |
 | 可解释推荐 | 朱政宇 | 搜索、组合推荐、年份筛选、贡献与事实来源 |
 | 实际完成曲线与游戏用户粘性分析 | 王文海、刘宇翔 | 原始交互简报整页嵌入，六项分析与 1–5 款游戏联动选择 |
-| 游戏口碑预测与关联因素 | 王文海 | 预测评估与相关因素，待接入 |
+| 游戏口碑预测与关联因素 | 王文海 | 五种模型的留出误差、三组高相似标签游戏的好评率对照 |
 
 ## 发售年份与潮流类型演变（YJH）
 
@@ -26,7 +26,7 @@
 
 **官方对照的口径差别**：核对原 `tag_trends.py` 的 `official_query` 与 `build_tables`，官方类型计数包含当年全部样本，分母却为当年有玩家标签的游戏数；并未将官方计数限到有标签子样本。因此本页保留原图、明确公式和范围差别，只把它作为方向上的粗略对照，不把它的百分比解释成有标签样本中的官方类型比例，也不直接比较两张折线的比例高低。未用当前库重算旧版本结果。
 
-`trend-data.json` 为从原交付提取的小型冻结汇总，保留覆盖率、所需增长记录、中文翻译、端点、文件摘要和元数据；原 JSON 没有完整细分类型年度折线序列，页面直接使用 PNG，不补造数据点。`trends.js` / `trends.css` 通过 Go 内嵌，JSON 与 PNG 独立持久化，运行不依赖个人目录、Python 服务或额外数据库连接。页面明确标签是 2026 年抓取时的属性，不能将发行结构变动解释成发售当年的热度、销量或玩家偏好变化。
+`trend-data.json` 为从原交付提取的小型冻结汇总，保留覆盖率、所需增长记录、中文翻译、端点、文件摘要和元数据；原 JSON 没有完整细分类型年度折线序列，页面直接使用 PNG，不补造数据点。Bun 将 `trends.js` 和 `trends.css` 打包进面板前端。JSON 与 PNG 独立持久化，运行不依赖个人目录、Python 服务或额外数据库连接。页面明确标签是 2026 年抓取时的属性，不能将发行结构变动解释成发售当年的热度、销量或玩家偏好变化。
 
 ```bash
 uv run --with playwright python scripts/check_trend_browser.py --url http://127.0.0.1:8601
@@ -52,7 +52,7 @@ uv run --with playwright python scripts/check_trend_browser.py --url http://127.
 
 主帧 40,357 款、1,909,971 条成就，每款至少 10 个成就；分布图使用原交付抽样，按游戏等权，五类样本数 1,050 / 1,181 / 169 / 646 / 59，共 3,105 款（数量依据 `figures/shape-density.png` 的标注）。数量、占比与画像使用完整主帧，不能与曲线抽样分母混用。
 
-`clusters.js`、`clusters.css`、汇总 JSON 与两张 PCA PNG 全部嵌入 Go 二进制；不运行 Python、不调用研究服务、不查库来生成图表。热门游戏链接复用游戏探索页，详情页查询的是当前库，所以可能与冻结快照略有差异。替换研究成果时必须先确认两份源产物指纹一致、重新对照原图抽样量并同步汇总与来源摘要，运行以下验收；不要只改文案中的数字。
+Bun 将 `clusters.js` 和 `clusters.css` 打包进面板前端。汇总 JSON 与两张 PCA PNG 独立持久化，由 Go 从只读目录提供。生成图表无需运行 Python、调用研究服务或查库。热门游戏链接复用游戏探索页，详情页查询的是当前库，所以可能与冻结快照略有差异。替换研究成果时必须先确认两份源产物指纹一致、重新对照原图抽样量并同步汇总与来源摘要，运行以下验收；不要只改文案中的数字。
 
 ```bash
 uv run --with playwright python scripts/check_cluster_browser.py --url http://127.0.0.1:8601
@@ -75,9 +75,9 @@ uv run --with playwright python scripts/check_cluster_browser.py --url http://12
 
 只同步「页面真的会点到」的文件，不搬整个 `result/LYX`（那里还有 40MB 的 selections 快照和 trajectory 图，原页没有引用）。脚本会逐个核对显式链接、21 张原图与 35 份来源文件在面板目录里都存在，缺一个就报错。
 
-服务端不用 `http.FileServerFS`：它会把以 `/index.html` 结尾的路径 301 到目录，而这里不提供目录索引，重定向过去只会得到 404。改用 `staticTree()` 自己 `fs.Open` + `http.ServeContent`，目录一律 404。入口 `GET /assets/research/lyx/WEB/index.html` 返回 200 与 5,334,221 字节（与源文件逐字节一致）。
+服务端用 `staticTree()` 保留以 `/index.html` 结尾的路径，避免 `http.FileServerFS` 重定向到目录。目录一律返回 404。入口 `GET /assets/research/lyx/WEB/index.html` 由 `frozenPage()` 提供，支持 gzip 协商，解压后与源文件逐字节一致。其他附件通过 `http.ServeContent` 提供。
 
-2026-10-20 起，完整原页与附件保留原字节，独立放在服务器 `/opt/achievement-dashboard/content/`；研究图、聚类与趋势汇总 JSON、历史 `analysis-report.json` 也放在这里。只有 UI 继续内嵌，linux/amd64 压缩符号后的二进制约 11MiB。容器只读挂载整个 `content/`，使用 `current` 指向的完整版本；本机从 `dashboard/` 启动默认直接读本目录，或用 `--content-dir` 指定版本目录，URL 与页内相对链接不变。
+2026-10-20 起，完整原页与附件保留原字节，独立放在服务器 `/opt/achievement-dashboard/content/`。研究图、聚类与趋势汇总 JSON、历史 `analysis-report.json` 也放在这里。容器只读挂载整个 `content/`，使用 `current` 指向的完整版本。本机从 `dashboard/` 启动默认读取本目录的研究内容，或用 `--content-dir` 指定版本目录，URL 与页内相对链接不变。
 
 部署按文件 SHA256 校验服务器对象的实际字节，只有服务器找不到摘要一致的文件时才上传。`objects/` 保存内容，`releases/` 用硬链接组成完整版本，全部文件验证通过后原子切换 `current`。当前路径缺文件或恢复旧版本时直接复用已有对象，零数据上传。普通代码包不含这些数据；旧版本与对象保留，不自动删除。全新空目录首次部署会上传全部内容。只读挂载不等于备份，服务器备份应覆盖此目录。
 
@@ -104,7 +104,14 @@ uv run --with playwright python scripts/check_retention_browser.py --url http://
 
 ## 本机运行
 
-在仓库根目录启动推荐服务，等待终端提示服务已启动：
+线上使用 [Rust 推荐服务](../result/ZZY/rust-recommendation/README.md)，默认只监听 `127.0.0.1:8606`。本机如已有相同的只读快照和摘要文件，可在仓库根目录运行
+
+```bash
+cd result/ZZY/rust-recommendation
+cargo run --release --locked -- serve --db build/deploy/recommendation.sqlite --host 127.0.0.1 --port 8606
+```
+
+也可从仓库根目录启动 Python 推荐服务，默认端口 8605。
 
 ```bash
 uv run python result/ZZY/dashboard_service.py
@@ -112,14 +119,15 @@ uv run python result/ZZY/dashboard_service.py
 
 缓存保存在已忽略的 `result/ZZY/runtime/dashboard/`。首次为空时使用仓库根 `.env` 在只读一致性事务中加载共享 PostgreSQL，生成快照与图谱并释放数据库连接；后续启动直接核验和加载持久化版本，不重复读库或生成。需要更新数据时显式加 `--refresh-data`，可用 `--env-file` 指定已有数据库配置。查询期间不访问数据库。
 
-另一个终端启动面板：
+另一个终端从仓库根目录构建并启动面板。Bun 生成 `dist/index.html` 和带哈希的 JS、CSS，Go 编译时用 `//go:embed` 内嵌 `dist/` 和 `favicon.png`。修改面板源码后重跑 `bun run build`，再重启 `go run`。
 
 ```bash
 cd dashboard
+bun install --frozen-lockfile --ignore-scripts && bun run build
 POSTGRES_HOST=82.157.208.173 go run . --port 8601
 ```
 
-打开 `http://127.0.0.1:8601/#research/recommendation`。在 `dashboard/.env` 设置 `RECOMMENDATION_HOST=127.0.0.1` 和 `RECOMMENDATION_PORT=8605` 指定上游。环境变量优先于文件，显式 `--recommendation-url http://内网地址:端口` 优先于两者；缺失时默认同机8605。推荐服务默认只绑定循环地址，跨机器时配置其 `--host` 或部署配置中的 `RECOMMENDATION_BIND_HOST` 为可达私网IPv4。
+打开 `http://127.0.0.1:8601/#research/recommendation`。Go 使用 `dashboard/.env` 中的 `RECOMMENDATION_HOST` 和 `RECOMMENDATION_PORT`，按运行的服务选用 8606 或 8605。环境变量优先于文件，显式 `--recommendation-url http://内网地址:端口` 优先于两者；缺失时默认同机8605。推荐服务默认只绑定循环地址，跨机器时配置其 `--host` 或部署配置中的 `RECOMMENDATION_BIND_HOST` 为可达私网IPv4。
 
 ## 运行边界
 
@@ -127,7 +135,7 @@ Go 只代理三个 GET 接口：`/api/research/recommendation/meta`、`search`�
 
 集成入口 `dashboard_service.py` 使用当前源码生成的图谱绑定与完整校验；原 `run.py` 还会检查交付包 `reports/source-map.json` 的文件字节摘要。交付文件格式变化会使原入口拒绝运行，不能把旧交付摘要视为当前集成版本的校验结果。本次没有改写交付包摘要或推荐算法。
 
-生产环境仍使用纯 Go / scratch 面板镜像。`bash result/ZZY/deploy.sh` 单独部署推荐容器，`bash dashboard/deploy.sh` 单独部署面板。两者读取 `dashboard/.env`，面板只接收 POSTGRES_* 与推荐连接 HOST/PORT；推荐容器另从本机 `result/WWH/5/.env` 接收DeepSeek配置，SSH凭据留在本机。服务器 `/opt/achievement-recommendation/runtime` 绑定到容器 `/runtime`，普通部署与重启直接复用；仅 `bash result/ZZY/deploy.sh --refresh-data` 显式更新数据。详细配置与仅打包模式见 [推荐部署说明](../result/ZZY/deploy/README.md)。
+面板通过 `bash dashboard/deploy.sh` 独立部署，脚本会在本机自动安装 Bun 依赖、构建前端并交叉编译 Go，`--prepare-only` 也执行相同构建。生产环境仍使用 Go / scratch 面板镜像，服务器无需安装 Bun。推荐容器通过 `bash result/ZZY/deploy.sh` 单独部署。两者读取 `dashboard/.env`，面板接收数据库配置、推荐连接配置和 OSS 下载凭据。推荐容器另从本机 `result/WWH/5/.env` 接收 DeepSeek 配置，SSH 凭据留在本机。服务器 `/opt/achievement-recommendation/runtime` 绑定到容器 `/runtime`，普通部署与重启直接复用。仅 `bash result/ZZY/deploy.sh --refresh-data` 显式更新数据。详细配置与仅打包模式见 [推荐部署说明](../result/ZZY/deploy/README.md)。
 
 ## 验收
 

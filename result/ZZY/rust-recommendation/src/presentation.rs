@@ -7,8 +7,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// Select a display-only title while retaining source names in the report.
-pub fn display_title(conn: &Connection, row: &Value) -> Result<Value> {
-    let names = metadata(conn, "display_names")?;
+pub fn display_title(names: &Value, row: &Value) -> Value {
     let id = row["appid"].as_i64().unwrap();
     let localized = names["games"][id.to_string()]
         .as_str()
@@ -38,7 +37,7 @@ pub fn display_title(conn: &Connection, row: &Value) -> Result<Value> {
             "original_name_fallback",
         )
     };
-    Ok(json!({"display_name":primary,"display_name_en":english,"display_name_source":source}))
+    json!({"display_name":primary,"display_name_en":english,"display_name_source":source})
 }
 
 fn game_name(conn: &Connection, id: i64) -> Result<Value> {
@@ -196,8 +195,9 @@ pub fn explain(conn: &Connection, ranking: Value, path_limit: Option<usize>) -> 
         ids.insert(id, serde_json::from_str(&raw)?);
     }
     let mut names = serde_json::Map::new();
+    let titles = metadata(conn, "display_names")?;
     for (id, row) in ids {
-        names.insert(id.to_string(), display_title(conn, &row)?);
+        names.insert(id.to_string(), display_title(&titles, &row));
     }
     let versions = bindings(conn)?;
     Ok(

@@ -1,3 +1,4 @@
+import { escapeHtml } from './core.js';
 /* 五个方向的成果目录；推荐结果直接使用 ZZY 原服务的排名与解释。 */
 (() => {
   'use strict';
@@ -5,17 +6,18 @@
   const esc = escapeHtml;
   const fields = {tags: '玩家标签', genres: '游戏类型', developers: '开发商', publishers: '发行商'};
   const topics = [
-    {id: 'trends', tab: '类型潮流', title: '发售年份与潮流类型演变', kind: '主线', owner: '杨金辉', scope: '按发售日期播放标签与类型的累计变化，并比较各年份游戏类型、题材和玩家模式的构成。', outputs: ['日期交互趋势', '类型占比趋势', '官方分类对照', '题材与玩家模式']},
-    {id: 'clusters', tab: '画像聚类', title: '游戏画像聚类', kind: '扩展', owner: '耶美田', scope: '把成就解锁情况相近的游戏分成五类，看看各类的分布、常见标签和热门作品。', outputs: ['五类成就分布', '类型关联', '热门作品']},
-    {id: 'recommendation', tab: '可解释推荐', title: '可解释推荐', kind: '主线', owner: '朱政宇', scope: '选几款你喜欢的游戏，从共同的标签、类型与创作者关系中，发现下一款。', outputs: ['相似游戏', '推荐理由']},
-    {id: 'retention', tab: '实际完成曲线', title: '实际完成曲线与游戏用户粘性分析', kind: '主线', owner: '王文海、刘宇翔', scope: '直接嵌入刘宇翔的原始交互简报：六项分析串成一页，可自选 1–5 款游戏联动查看阶段推进、时长投入、口碑与同类参照。', outputs: ['主线指标', '玩法比较', '完整过程', '游玩投入', '口碑关联', '同类参照']},
-    {id: 'reputation', tab: '口碑预测', title: '游戏口碑预测与关联因素', kind: '扩展', owner: '王文海', scope: '以简单基线为对照，评估游戏口碑预测效果，分析与口碑相关的游戏特征。', outputs: ['预测评估', '相关因素']},
+    {id: 'trends', tab: '类型潮流', title: '发售年份与潮流类型演变', kind: '主线', owner: '杨金辉', scope: '按发售日期播放标签与类型的累计变化，并比较各年份游戏类型、题材和玩家模式的构成。'},
+    {id: 'clusters', tab: '画像聚类', title: '游戏画像聚类', kind: '扩展', owner: '耶美田', scope: '把成就解锁情况相近的游戏分成五类，看看各类的分布、常见标签和热门作品。'},
+    {id: 'recommendation', tab: '可解释推荐', title: '可解释推荐', kind: '主线', owner: '朱政宇', scope: '选几款你喜欢的游戏，从共同的标签、类型与创作者关系中，发现下一款。'},
+    {id: 'retention', tab: '实际完成曲线', title: '实际完成曲线与游戏用户粘性分析', kind: '主线', owner: '王文海、刘宇翔', scope: '自选 1–5 款游戏，联动查看阶段推进、时长投入、口碑与同类参照。'},
+    {id: 'reputation', tab: '口碑预测', title: '标签相似，好评率能差多少？', kind: '扩展', owner: '王文海', scope: '先看两款游戏的实际好评率，再用留出的游戏检验模型能预测到什么程度。'},
   ];
   const BADGES = {
     recommendation: '交互成果',
     clusters: '图解报告 · 2026-10-17',
-    trends: '交互趋势 · 图解报告',
+    trends: '交互趋势 · 图解报告 · 2026-10-16',
     retention: '原始交付页 · 2026-10-20',
+    reputation: '对照实验 · 2026-10-22',
   };
   let active = '', selected = [], meta = null, metaPromise = null;
   let searchData = null, searchTerm = '', searchOffset = 0;
@@ -100,7 +102,7 @@
     searchAbort?.abort(); recommendAbort?.abort();
     // 顶部标签条：只放序号与短名，全名和负责人在 title 与正文标题里
     $('researchNav').innerHTML = topics.map((t, i) => `<a href="#research/${t.id}" title="${esc(t.title)} · ${esc(t.owner)}" ${t.id === active ? 'aria-current="page"' : ''}><span>0${i+1}</span><strong>${esc(t.tab)}</strong></a>`).join('');
-    $('researchContent').innerHTML = `<header class="research-intro"><span class="research-kicker">RESEARCH / 0${topics.indexOf(topic)+1}</span><h2>${topic.title}</h2><p>${topic.scope}</p><div class="research-byline"><span>研究者 · ${topic.owner}</span><span class="research-badge">${topic.kind}</span><span class="research-badge">${BADGES[active] || '待接入'}</span></div></header>`;
+    $('researchContent').innerHTML = `<header class="research-intro"><span class="research-kicker">RESEARCH / 0${topics.indexOf(topic)+1}</span><h2>${topic.title}</h2><p>${topic.scope}</p><div class="research-byline"><span>研究者 · ${topic.owner}</span><span class="research-badge">${topic.kind}</span><span class="research-badge">${BADGES[active]}</span></div></header>`;
     if (active === 'recommendation') {
       mountRecommendation();
     } else if (active === 'clusters') {
@@ -109,9 +111,64 @@
       window.TrendResearch.mount($('researchContent'));
     } else if (active === 'retention') {
       window.RetentionResearch.mount($('researchContent'));
-    } else {
-      $('researchContent').insertAdjacentHTML('beforeend', `<section class="card research-empty"><div class="research-empty-mark">0${topics.indexOf(topic)+1} /</div><h3>这个方向的成果，正在汇集。</h3><p class="research-note">这里将展示${topic.owner}的研究结果。当前尚未接入展示内容。</p><div class="research-deliverables">${topic.outputs.map(s => `<span>${s}</span>`).join('')}</div></section>`);
+    } else if (active === 'reputation') {
+      mountReputation();
     }
+  }
+
+  /** 2026-10-22 的两次独立分析。差距按未舍入的比率计算，沿用原报告数值。 */
+  function mountReputation() {
+    // result/WWH/reputation-counterexamples/report.md
+    const pairs = [
+      {label:'交通模拟', common:10, gap:'32.67', games:[['Transport Fever 2',90.35,27627],['Cities in Motion 2',57.67,2483]]},
+      {label:'科幻叙事', common:10, gap:'30.86', games:[['底特律：化身为人',95.77,169199],['The Uncertain: Light At The End',64.92,1123]]},
+      {label:'同系列续作', common:9, gap:'40.33', games:[['Cities: Skylines',92.96,275770],['Cities: Skylines II',52.63,73524]]},
+    ];
+    // result/WWH/6/experiments.md，固定版本 reputation-20261022-44cf2a8877ca
+    $('researchContent').insertAdjacentHTML('beforeend', `
+      <section class="card" id="reputationReport">
+        <h3><span class="rec-step">01 /</span>对比两款游戏的好评率</h3>
+        <div class="rep-switch" role="group" aria-label="选择游戏对">
+          ${pairs.map(p => `<button type="button" class="ghost" aria-controls="repPair">${p.label}</button>`).join('')}
+        </div>
+        <div id="repPair" aria-live="polite"></div>
+        <p class="research-note">从 5,055 款评价数至少 1,000 的游戏中，找到 2,631 对前十标签至少重合八个的游戏。其中 199 对的好评率相差至少 25 个百分点，占 7.56%。这个比例按游戏对统计，不能当作预测错误率。</p>
+        <details class="rep-source"><summary>好评率与标签重合度怎么算？</summary>
+          <p class="research-note">好评率为 SteamSpy 正面评价数除以正负评价总数。案例评价采集于 2026 年 9 月 22–25 日，差距按未舍入的好评率计算。每款取票数最高的十个有效主题标签，只比较集合，忽略顺序和票数差异。</p>
+        </details>
+      </section>
+      <section class="card" id="repModels">
+        <h3><span class="rec-step">02 /</span>模型能把误差降到多少？</h3>
+        <p class="research-note">另取 14,989 款至少有 100 条评价的游戏。以平均绝对误差（MAE）衡量预测值与实际好评率的偏差，单位为百分点，越小越好。</p>
+        <table class="rec-table" aria-label="不同划分下的平均绝对误差">
+          <thead><tr><th scope="col">模型</th><th scope="col">随机留出</th><th scope="col">按年代留出</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">均值基线</th><td>10.374</td><td>10.601</td></tr>
+            <tr><th scope="row">中位数基线</th><td>10.139</td><td>9.720</td></tr>
+            <tr><th scope="row">仅标签 Ridge</th><td>9.259</td><td>9.480</td></tr>
+            <tr><th scope="row">标签与属性 Ridge</th><td>8.705</td><td><strong>8.526</strong></td></tr>
+            <tr><th scope="row">标签与属性 ExtraTrees</th><td><strong>8.645</strong></td><td>8.896</td></tr>
+          </tbody>
+        </table>
+        <p class="research-note">随机留出时，树模型误差最低。用 2023–2025 年发售的游戏检验时，加入属性的岭回归表现最好。两次实验的最低误差都超过 8 个百分点，判断单款游戏口碑仍需谨慎。</p>
+        <details class="rep-source"><summary>样本与模型输入</summary>
+          <p class="research-note">固定快照取自 2026 年 10 月 22 日。随机划分按规范化标题分组，留出 2,998 款。按发售年代划分时，用 2022 年及以前的游戏训练，留出 3,812 款。模型最多用 20 个标签，额外属性包括发售年份、免费状态、官方类型与功能、开发商和发行商。标签与属性采集于发售后，实验不能验证上市前的预测能力。</p>
+        </details>
+      </section>`);
+    const buttons = $('reputationReport').querySelectorAll('button');
+    function selectPair(index) {
+      const pair = pairs[index];
+      buttons.forEach((button,i) => button.setAttribute('aria-pressed', String(i === index)));
+      $('repPair').innerHTML = `
+        <div class="rep-bars">${pair.games.map(([name,rate,reviews]) => `
+          <div class="rep-game"><span>${esc(name)}<small>${number(reviews)} 条评价</small></span>
+            <strong>${rate.toFixed(2)}%</strong>
+            <div aria-hidden="true"><i style="width:${rate}%"></i></div>
+          </div>`).join('')}</div>
+        <div class="rep-delta"><span>前十标签重合 ${pair.common}/10</span><strong>${pair.gap}</strong> 个百分点的差距</div>`;
+    }
+    buttons.forEach((button,i) => button.addEventListener('click', () => selectPair(i)));
+    selectPair(0);
   }
 
   function mountRecommendation() {
@@ -226,9 +283,11 @@
       const positive = paths.filter(p => p.contribution > 0);
       const tags = [...new Set(positive.map(p => `${fields[p.field] || p.field} · ${p.name}`))].slice(0, 4);
       const maxScore = Math.max(...results.map(r => r.score), 0.000001);
+      const english = names[String(g.appid)]?.display_name_en || g.name_en || g.name;
+      const subtitle = english && english !== title(g, names) ? esc(english) + ' · ' : '';
       const contributions = g.seed_contributions || [];
       const pathHTML = p => `<div class="rec-evidence"><p>《${esc(seedName(p.seed_appid))}》 → ${esc(fields[p.field] || p.field)}「${esc(p.name)}」 ← 《${esc(title(g, names))}》</p><small>贡献 ${score(p.contribution)}${p.contribution === 0 ? ' · 共同事实，未计分' : ''}</small><details class="rec-source"><summary>核查事实来源</summary><small>已选游戏：${esc(p.left_fact_id)}<br>推荐游戏：${esc(p.right_fact_id)}</small></details></div>`;
-      return `<article class="rec-candidate" data-recommendation="${g.appid}"><div class="rec-candidate-overview">${cover(g, names)}<div class="rec-candidate-head"><span class="rec-rank">${String(index+1).padStart(2, '0')}</span><div><h4>${esc(title(g, names))}</h4><p>${esc(names[String(g.appid)]?.display_name_en || g.name_en || g.name || '')} · ${g.release_year || '发售年份未知'}</p></div><div class="rec-score"><strong>${score(g.score)}</strong><small>关系相似度</small><div class="rec-score-bar"><i style="width:${Math.max(0, Math.min(100, g.score/maxScore*100))}%"></i></div></div></div></div>
+      return `<article class="rec-candidate" data-recommendation="${g.appid}"><div class="rec-candidate-overview">${cover(g, names)}<div class="rec-candidate-head"><span class="rec-rank">${String(index+1).padStart(2, '0')}</span><div><h4>${esc(title(g, names))}</h4><p>${subtitle}${g.release_year || '发售年份未知'}</p></div><div class="rec-score"><strong>${score(g.score)}</strong><small>关系相似度</small><div class="rec-score-bar"><i style="width:${Math.max(0, Math.min(100, g.score/maxScore*100))}%"></i></div></div></div></div>
       <div class="rec-reasons">${tags.map(t => `<span>${esc(t)}</span>`).join('') || '<p class="research-note">暂无正向共同关系，查看依据了解数据情况。</p>'}</div>
       <p class="research-note">${positive.length ? positive.slice(0, 2).map(p => `与《${esc(seedName(p.seed_appid))}》共享${fields[p.field] || '关系'}「${esc(p.name)}」`).join('；') + '。' : '当前关系没有正向计分依据。'}</p>
       <div class="rec-game-links"><a href="#explore/game/${Number(g.appid)}">查看成就与口碑 ↗</a><a href="https://store.steampowered.com/app/${Number(g.appid)}/" target="_blank" rel="noopener noreferrer">Steam 商店 ↗</a></div>

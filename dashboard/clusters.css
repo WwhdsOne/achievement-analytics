@@ -33,12 +33,12 @@
 .cluster-shape-gist { font-size: 12px; line-height: 1.85; margin: 10px 0; min-height: 45px; }
 .cluster-sample { color: var(--L3); font-size: 10px; line-height: 1.8; margin-bottom: 14px; }
 .cluster-histogram { display: block; width: 100%; height: auto; overflow: visible; }
-.cluster-histogram text { fill: #60656c; font-size: 14px; font-family: inherit; }
+.cluster-histogram text { fill: var(--L3); font-size: 14px; font-family: inherit; }
 .cluster-table-scroll { overflow-x: auto; border: 1px solid var(--GRID); border-radius: 8px; }
 .cluster-table-scroll:focus-visible { outline: 2px solid var(--INK); outline-offset: 3px; }
 .cluster-table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
 .cluster-table th, .cluster-table td { padding: 14px 10px; border-bottom: 1px solid var(--GRID); border-right: 1px solid var(--GRID); text-align: center; line-height: 1.65; font-variant-numeric: tabular-nums; }
-.cluster-table thead th { color: var(--L3); font-size: 11px; font-weight: 500; background: #f5f4f0; }
+.cluster-table thead th { color: var(--L3); font-size: 11px; font-weight: 500; background: var(--GRID); }
 .cluster-table tbody th { text-align: left; font-size: 11px; font-weight: 600; }
 .cluster-table tr > th:first-child { position: sticky; left: 0; z-index: 1; background: var(--PAPER); box-shadow: 1px 0 0 var(--FAINT); }
 .cluster-table tr > :last-child { border-right: 0; }
@@ -79,7 +79,7 @@
 .cluster-pca-image:hover > span { text-decoration: underline; text-underline-offset: 4px; }
 .cluster-pca > .research-note { margin: 14px 0 0; }
 .cluster-pca-names { padding-top: 12px; border-top: 1px solid var(--GRID); }
-.cluster-pca-guide { margin-top: 18px; padding: 4px 18px; border-left: 3px solid var(--FAINT); background: #f5f4f080; }
+.cluster-pca-guide { margin-top: 18px; padding: 4px 18px; border-left: 3px solid var(--FAINT); background: var(--GRID); }
 .cluster-pca-guide > div { padding: 12px 0; }
 .cluster-pca-guide > div + div { border-top: 1px solid var(--GRID); }
 .cluster-pca-guide dt { font-size: 12px; font-weight: 600; line-height: 1.8; margin-bottom: 6px; }

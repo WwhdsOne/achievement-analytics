@@ -1,13 +1,13 @@
 // main.go — 面板的 HTTP 入口。
 //
-// 一个只读的展示面板：把前端三件套（index.html / explore.js / explore.css）编进二进制，
+// 一个只读的展示面板：把Bun 构建后的前端编进二进制，
 // 从共享云库读只读数据，供全组和老师从浏览器看。**没有任何写接口**——
 // 补抓数据这件事只走 CLI（`uv run python -m cleaning.worker`）。
 //
 // 启动::
 //
-//	go run ./dashboard                                  # 默认 127.0.0.1:8600
-//	go run ./dashboard -port 8601 --rate-limit 60        # 本机验收
+//	cd dashboard && bun install --frozen-lockfile --ignore-scripts && bun run build
+//	go run . -port 8601 --rate-limit 60
 //
 // 设计要点：
 //   - 小型前端用 //go:embed 打包；研究原页、原图与报告从持久化只读目录提供
@@ -34,21 +34,10 @@ import (
 	"time"
 )
 
-//go:embed index.html explore.js explore.css overview.js research.js research.css clusters.js clusters.css trends.js trends.css retention.js retention.css favicon.png
+//go:embed dist favicon.png
 var frontend embed.FS
 
 var assets = map[string]struct{ file, ctype string }{
-	"/assets/explore.js":                                {"explore.js", "text/javascript; charset=utf-8"},
-	"/assets/explore.css":                               {"explore.css", "text/css; charset=utf-8"},
-	"/assets/overview.js":                               {"overview.js", "text/javascript; charset=utf-8"},
-	"/assets/research.js":                               {"research.js", "text/javascript; charset=utf-8"},
-	"/assets/research.css":                              {"research.css", "text/css; charset=utf-8"},
-	"/assets/clusters.js":                               {"clusters.js", "text/javascript; charset=utf-8"},
-	"/assets/clusters.css":                              {"clusters.css", "text/css; charset=utf-8"},
-	"/assets/trends.js":                                 {"trends.js", "text/javascript; charset=utf-8"},
-	"/assets/trends.css":                                {"trends.css", "text/css; charset=utf-8"},
-	"/assets/retention.js":                              {"retention.js", "text/javascript; charset=utf-8"},
-	"/assets/retention.css":                             {"retention.css", "text/css; charset=utf-8"},
 	"/assets/research/yjh/trend-data.json":              {"trend-data.json", "application/json; charset=utf-8"},
 	"/assets/research/yjh/genre-share.png":              {"figures/yjh/genre-share.png", "image/png"},
 	"/assets/research/yjh/official-genre.png":           {"figures/yjh/official-genre.png", "image/png"},
@@ -211,19 +200,6 @@ func withRateLimit(next http.Handler, l *rateLimiter) http.Handler {
 	})
 }
 
-// static 从嵌入的文件系统里取前端资源。
-func static(name, ctype string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		b, err := frontend.ReadFile(name)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		w.Header().Set("Content-Type", ctype)
-		_, _ = w.Write(b)
-	}
-}
-
 // staticTree 从持久化目录按原相对结构提供文件，不列目录。
 //
 // LYX 的交付页不是单文件：它用相对路径引用 ../docs 与 ../analysis 下的文档、原图和来源
@@ -234,8 +210,13 @@ func static(name, ctype string) http.HandlerFunc {
 // 可浏览的文件清单。
 func staticTree(dir string) http.HandlerFunc {
 	files := os.DirFS(dir)
+	page := frozenPage(filepath.Join(dir, "WEB/index.html"))
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(r.URL.Path, "/")
+		if name == "WEB/index.html" {
+			page(w, r)
+			return
+		}
 		if name == "" || strings.HasSuffix(name, "/") {
 			writeError(w, http.StatusNotFound, "not found")
 			return
@@ -347,8 +328,24 @@ func main() {
 	mux := http.NewServeMux()
 	mux.Handle("GET /download/data", download)
 	// "GET /{$}" 才是「只匹配根路径」；写成 "GET /" 会变成匹配所有路径的兜底项
-	mux.HandleFunc("GET /{$}", static("index.html", "text/html; charset=utf-8"))
+	mux.HandleFunc("GET /{$}", static("dist/index.html", "text/html; charset=utf-8"))
+	// Bun 的产物扁平输出，只注册实际存在的文件。scratch 容器内没有 mime.types。
+	types := map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".webp": "image/webp", ".jpg": "image/jpeg", ".mp3": "audio/mpeg"}
+	entries, err := frontend.ReadDir("dist")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if ctype, ok := types[filepath.Ext(name)]; ok {
+			mux.HandleFunc("GET /assets/"+name, static("dist/"+name, ctype))
+		}
+	}
 	for path, a := range assets {
+		if a.file == "yjh/trend-race.html" {
+			mux.HandleFunc("GET "+path, frozenPage(filepath.Join(*contentDir, a.file)))
+			continue
+		}
 		if strings.HasPrefix(a.file, "figures/") || strings.HasPrefix(a.file, "yjh/") || strings.HasSuffix(a.file, "-data.json") {
 			file := a.file
 			mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {

@@ -157,17 +157,32 @@ fn search(conn: &Connection, q: &str, limit: usize, offset: usize) -> Result<Val
         bail!("搜索词须为至多200字符文本，limit为1–100整数，offset为非负整数");
     }
     let normalized = normalize_search(q);
-    let mut stmt =
-        conn.prepare("SELECT appid,search_fields,aliases_json FROM games ORDER BY appid")?;
-    let mut rows = stmt.query([])?;
+    // Import writes compact serde_json. Prefilter by the escaped substring, then
+    // check individual fields to reject matches across quotes or separators.
+    let needle = serde_json::to_string(&normalized)?;
+    let all = normalized.is_empty();
+    let mut stmt = conn.prepare(if all {
+        "SELECT appid,NULL,aliases_json FROM games ORDER BY appid LIMIT ?1 OFFSET ?2"
+    } else {
+        "SELECT appid,search_fields,aliases_json FROM games
+         WHERE instr(CAST(search_fields AS BLOB),CAST(?1 AS BLOB))>0 ORDER BY appid"
+    })?;
+    let mut rows = if all {
+        stmt.query([limit as i64, offset as i64])?
+    } else {
+        stmt.query([&needle[1..needle.len() - 1]])?
+    };
+    let names = metadata(conn, "display_names")?;
     let mut matches = 0usize;
     let mut results = Vec::new();
     while let Some(row) = rows.next()? {
-        let fields: Vec<String> = serde_json::from_str(&row.get::<_, String>(1)?)?;
-        if !fields.iter().any(|f| f.contains(&normalized)) {
-            continue;
+        if !all {
+            let fields: Vec<String> = serde_json::from_str(row.get_ref(1)?.as_str()?)?;
+            if !fields.iter().any(|f| f.contains(&normalized)) {
+                continue;
+            }
         }
-        if matches >= offset && results.len() < limit {
+        if all || (matches >= offset && results.len() < limit) {
             let appid = row.get(0)?;
             let mut game = describe(conn, appid)?;
             let aliases: Vec<String> = serde_json::from_str(&row.get::<_, String>(2)?)?;
@@ -177,7 +192,7 @@ fn search(conn: &Connection, q: &str, limit: usize, offset: usize) -> Result<Val
                     .filter(|s| !normalized.is_empty() && normalize_search(s).contains(&normalized))
                     .collect::<Vec<_>>()
             );
-            let titles = crate::presentation::display_title(conn, &game)?;
+            let titles = crate::presentation::display_title(&names, &game);
             game.as_object_mut()
                 .unwrap()
                 .extend(titles.as_object().unwrap().clone());
@@ -186,11 +201,16 @@ fn search(conn: &Connection, q: &str, limit: usize, offset: usize) -> Result<Val
         matches += 1;
     }
     let counts = metadata(conn, "counts")?;
+    let total = if all {
+        counts["snapshot_games"].clone()
+    } else {
+        json!(matches)
+    };
     let b = bindings(conn)?;
     Ok(
         json!({"query_service_version":b["query_service_version"],"query_binding":b["query_binding"],
         "search_scope":"full_frozen_snapshot","snapshot_games":counts["snapshot_games"],"candidate_games":counts["candidate_games"],
-        "query":normalized,"total_matches":matches,"limit":limit,"offset":offset,"results":results,
+        "query":normalized,"total_matches":total,"limit":limit,"offset":offset,"results":results,
         "limits":"仅搜索此冻结快照；可查不等于可推荐，不是实时云库全量搜索。"}),
     )
 }

@@ -76,8 +76,8 @@ uv run python -m cleaning.worker --appid 367520             # 单游戏全流程
 uv run python -m cleaning.worker --prune      # 批量剔除「无成就」游戏的剩余任务后退出
 ```
 
-- 抢占是原子的（`FOR UPDATE SKIP LOCKED` + 5 分钟租约），**多台机器同时跑不会重复抓同一条**
-- 中断 / 崩溃都安全：重跑自动续，租约到期自动释放，无需清理
+- 所有节点从同一张 `fetch_tasks` 表领取任务，每批最多 20 条。每条任务是一个游戏和一个逐款数据源的组合。一个短事务使用 `FOR UPDATE SKIP LOCKED` 跳过已锁行，同时写入租约。有效租约内其他节点不能再领取该任务。
+- 每条完成后写回并清掉租约。整批处理完即领下一批。节点异常退出时，未完成任务在原有 5 分钟租约到期后才可重新领取。如果所有节点都已退出，需启动 worker 继续处理。
 - 「还缺什么」看 `ingest_gaps` 视图，「进度」看 `ingest_progress`
 
 ## 4. RAWG 密钥池
@@ -131,29 +131,57 @@ LIMIT 10;
 
 ## 8. 状态面板
 
+本机预览需要 Bun 和 Go。从仓库根目录进入 `dashboard/`，按 `bun.lock` 安装依赖并构建前端，
+再启动只读面板。Go 会读取同目录的 `.env`，自动查找 `../data/processed/` 中的历史报告。
+
 ```bash
-# 本机起面板（Go 只读后端，前端已 embed 进二进制）；端口已占用时换另一个。
-# 在 dashboard/ 里跑：它读同目录的 .env，报告路径自动找到 ../data/processed/。
-# ⚠️ .env 里的 POSTGRES_HOST 是给容器用的 127.0.0.1，本机预览要临时覆盖成公网地址
-cd dashboard && POSTGRES_HOST=82.157.208.173 go run . --port 8601
-# 在 dashboard/ 里跑：它读同目录的 .env，报告路径自动找到 ../data/processed/。
-# ⚠️ .env 里的 POSTGRES_HOST 是给容器用的 127.0.0.1，本机预览要临时覆盖成公网地址
-cd dashboard && POSTGRES_HOST=82.157.208.173 go run . --port 8601
+cd dashboard
+bun install --frozen-lockfile --ignore-scripts && bun run build
+# 临时覆盖 .env 中供容器使用的 127.0.0.1。端口已占用时换另一个。
+POSTGRES_HOST=82.157.208.173 go run . --port 8601
+```
 
-# 带上与线上一致的限速（本地默认不限速）。循环地址豁免，所以本机访问不受影响
-cd dashboard && POSTGRES_HOST=82.157.208.173 go run . --port 8601 --rate-limit 60
+打开 `http://127.0.0.1:8601/`。本机默认不限速，在启动命令末尾加 `--rate-limit 60`
+可启用与线上一致的限速，循环地址仍豁免。
 
-# 浏览器验收，临时测试依赖不改变pyproject.toml/uv.lock；需安装Google Chrome
+`bun run build` 用 `build.ts` 重建 `dist/`，将入口模板 `index.html` 中的脚本和样式地址替换为
+`/assets/<名称>-<哈希>.<扩展名>`。Go 编译时通过 `//go:embed dist favicon.png` 内嵌界面。
+修改前端源码后，先重跑 `bun run build`，再重启 `go run` 或重新编译并启动二进制。
+依赖发生变化时先重跑安装命令。首页每次复用前校验 ETag，带哈希的构建资源可缓存一年。
+
+```bash
+# 在另一个终端从仓库根目录做浏览器验收，需安装 Google Chrome
 uv run --with playwright python scripts/check_dashboard_browser.py --url http://127.0.0.1:8601
 ```
 
-展示入口：`http://127.0.0.1:8601/#explore`。游戏数据故事与 AppID 查询已合并为「游戏探索」，直接只读查询云库，不依赖分析报告。搜索与发现分成「搜索游戏」「发现游戏」两个标签页，搜索支持游戏名、AppID、Steam 商店链接；发现入口展示热门、成就数量较多、免费游戏，当前展示集合可按评价数/好评率/成就数重新排序。详情含常见/稀有成就、三平台评分、玩家标签票数、同开发商作品与同名成就趣味对照，「更多游戏信息」默认展开（完整成就清单与数据详情折叠）。旧 `#analysis/*` 和 `#game` 地址自动转到新入口。队列总览保留。
+展示入口：`http://127.0.0.1:8601/#explore`。游戏数据故事与 AppID 查询已合并为「游戏探索」，直接只读查询云库，不依赖分析报告。搜索框常驻首页，支持游戏名、AppID 和 Steam 商店链接。发现入口展示热门、成就数量较多、免费游戏，当前展示集合可按评价数/好评率/成就数重新排序。详情含常见/稀有成就、三平台评分、玩家标签票数、同开发商作品与同名成就趣味对照，「更多游戏信息」默认展开（完整成就清单与数据详情折叠）。旧 `#analysis/*` 和 `#game` 地址自动转到新入口。队列总览保留。
 
-「类型词云」已改为「数据全景」（`#overview`），移除官方类型词云，保留玩家标签词云。新增游戏/成就/标签规模、评价数分档与前1%游戏的评价份额、成就数量中位数与千成就游戏数量、低于1%解锁率的成就占比，以及免费/付费标记分布。每块明确统计分母与缺失量，全部仅为当前库的描述性统计；`/api/overview` 一个只读SQL获取一致统计并缓存五分钟，不依赖报告文件。旧 `#cloud` 自动跳转到 `#overview`。
+**首页 11 项统计**与「数据全景」共用 `/api/overview`。一次只读查询汇总当前库，结果缓存五分钟。下表字段均在响应的 `counts` 中。
 
-开发口径：`随便逛逛` 在服务端按评价数量前500款均匀抽取一款，页面不展示筛选范围。评价数优先使用 SteamSpy 的好评+差评，任一字段缺失时回退商店搜索记录，同分按 appid 排序；好评率使用同源的计数，零评价时不显示比例；发现列表缓存五分钟。价格字段未保存货币，现有数据混有不同地区金额，因此只展示免费/付费并提供商店链接；在线数标明采集时口径，SteamSpy 已失效的时长字段不展示，成就名称映射有疑义时不展示具名故事。页面保留 RAWG 回链。研究专题通过独立的「研究成果」标签进入。
+| 首页位置 | 统计口径 | 字段 |
+|---|---|---|
+| 收录总量 | 游戏款数、成就记录条数、所有来源的游戏与标签关联条数 | `games`、`achievements`、`game_tags` |
+| 数据采集规模 | 逐款采集任务数、采集日志条数。一个任务可产生多条日志 | `fetch_tasks`、`ingest_log` |
+| 数据采集规模 | Steam 商店索引、Steam 商店详情、SteamSpy 和 RAWG 各表行数。同一游戏可出现在多个来源中，各表不能相加计算游戏数 | `store_search_games`、`steam_appdetails`、`steamspy_games`、`rawg_games` |
+| 统计口径与标签明细 | 仅统计 SteamSpy 的标签关联条数和去重后的标签种数 | `tag_relations`、`distinct_tags` |
 
-「研究成果」入口为 `/#research/recommendation`，侧栏列出五个方向。目前接入朱政宇的可解释推荐，其余方向展示负责人、研究范围及待接入状态。本机推荐可另开终端运行 `uv run python result/ZZY/dashboard_service.py`；远程推荐用独立的 `bash result/ZZY/deploy.sh` 部署。Go 从 `dashboard/.env` 的 `RECOMMENDATION_HOST` / `RECOMMENDATION_PORT` 读取上游地址（默认127.0.0.1:8605），也可用 `--recommendation-url` 临时覆盖。启动、配置和验收见 [dashboard/RESEARCH.md](../dashboard/RESEARCH.md) 与 [推荐部署说明](../result/ZZY/deploy/README.md)。
+「数据全景」（`#overview`）展示玩家标签词云、评价分布与前 1% 游戏的评价份额、成就数量中位数与千成就游戏数量、解锁率低于 1% 的成就占比和免费/付费分布。各项列明分母与缺失量。旧 `#cloud` 地址自动跳转。
+
+开发口径：`随机探索` 在服务端按评价数量前500款均匀抽取一款，页面不展示筛选范围。评价数优先使用 SteamSpy 的好评+差评，任一字段缺失时回退商店搜索记录，同分按 appid 排序；好评率使用同源的计数，零评价时不显示比例；发现列表缓存五分钟。价格字段未保存货币，现有数据混有不同地区金额，因此只展示免费/付费并提供商店链接；在线数标明采集时口径，SteamSpy 已失效的时长字段不展示，成就名称映射有疑义时不展示具名故事。页面保留 RAWG 回链。研究专题通过独立的「研究成果」标签进入。
+
+打开 `/#research/recommendation`，使用标签切换类型潮流、画像聚类、可解释推荐、实际完成曲线和口碑预测。Go 通过 `dashboard/.env` 的 `RECOMMENDATION_HOST` 与 `RECOMMENDATION_PORT` 选择上游，也可以用 `--recommendation-url` 临时覆盖。线上使用 Rust 服务，监听 `127.0.0.1:8606`。本地仍可运行 `uv run python result/ZZY/dashboard_service.py` 使用 Python 版本，默认端口 8605。详见 [研究面板](../dashboard/RESEARCH.md) 和 [Rust 推荐服务](../result/ZZY/rust-recommendation/README.md)。
+
+首页「多节点并行抢任务」用三个示例节点演示分批领取、写回与到期接手。动画压缩了时间，可暂停和重播。开启系统的减少动态效果后，点播放按钮才开始。实际进度见「队列总览」。
+
+**星舰突击**需要支持 WebGL 2 的浏览器。点首页「进入驾驶舱」或顶部「星舰突击」，再点「开始出击」。在护盾耗尽前击落 18 架敌机、摧毁母舰上的 6 座炮塔即可获胜。
+
+- 鼠标偏离画面中心、WASD 或方向键转向。Q / E 滚转，X 加速，Shift 加力，C 减速。
+- 按住鼠标左键或空格发射机炮。右键或 R 跟踪目标，瞄准框变橙后按 F 发射导弹。
+- 触屏用左侧摇杆转向，按住「加力」或「机炮」，轻点「锁定」，瞄准框变橙后点「导弹」。
+- 右上角扬声器或 M 键开关音效，选择保存在当前浏览器。首次出击时加载音效，暂停和退出会停止播放。
+- P 暂停或继续，Esc 退出。也可用右上角按钮。窗口失焦会自动暂停，最高分保存在本机浏览器。
+
+地球贴图来自 NASA Goddard Space Flight Center 的 [Blue Marble（2002）](https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/)，由 Reto Stöckli 和 Robert Simmon 制作，取自 [three.js r180 镜像](https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/textures/land_ocean_ice_cloud_2048.jpg)。
 
 「游戏探索」的发现列表、搜索结果、同开发商作品和详情页均显示 Steam 封面，地址沿用 ZZY 推荐页的 `https://cdn.akamai.steamstatic.com/steam/apps/<appid>/header.jpg`。由浏览器直接联网加载，不入库；列表封面可点击进入原游戏详情，详情封面链接商店，图片失败保留游戏名占位。
 
@@ -164,9 +192,9 @@ uv run --with playwright python scripts/check_dashboard_browser.py --url http://
 
 ## 9. 面板部署（腾讯云，Go 与持久化静态内容）
 
-`dashboard/` 是**自包含**的：`go.mod` / `.env` / `Dockerfile` / `docker-compose.yml` /
-`deploy.sh` 全在这个目录里，仓库根目录不放任何面板相关文件。后端是 **Go、只读**，前端 embed
-在同一个二进制里；研究原页、原图与报告独立持久化，镜像 `FROM scratch`。跑在腾讯云那台机器上
+本机需安装 Bun、Go 和 Python 3，正式上传还需 `expect`。两种打包模式都会自动执行
+§8 的依赖安装和前端构建，再交叉编译包含前端的 Go 二进制。`dashboard/` 下保存面板的构建、
+配置和部署文件。研究原页、原图与报告独立持久化，镜像 `FROM scratch`。面板跑在腾讯云
 （`network_mode: host`，容器内 `127.0.0.1:15432` 即宿主上的 PostgreSQL），公网入口
 `http://82.157.208.173:8600`。
 
@@ -181,10 +209,9 @@ bash dashboard/deploy.sh --prepare-only
 uv run python scripts/check_dashboard_content.py
 ```
 
-脚本做四件事：交叉编译 linux/amd64 → **从 `dashboard/.env` 抽出 `POSTGRES_*` 与 `RECOMMENDATION_HOST/PORT`**
-（值原样照搬，不做任何改写）→ 打成 tar 上传到服务器 `/opt/achievement-dashboard/` →
-`docker compose up -d --build` → 远端探活 → 本机探公网 → 确认补抓接口是 404。
-**服务器上不需要仓库、不需要 Git、不需要 Python。**
+正式部署会将 linux/amd64 二进制、容器配置和内容清单打成 tar 上传至
+`/opt/achievement-dashboard/`，按清单同步冻结内容，再执行 `docker compose up -d --build`。
+最后从服务器和本机探活并确认补抓接口返回 404。服务器无需安装 Bun、Go、Git 或 Python。
 
 冻结内容独立保存于 `/opt/achievement-dashboard/content/`：`objects/` 按 SHA256 去重，
 `releases/` 保存完整版本，`current` 原子指向已校验版本。容器以只读方式挂载父目录，
@@ -206,18 +233,13 @@ uv run python scripts/check_dashboard_content.py
 | `DEPLOY_PATH` / `DEPLOY_PORT` | 部署目录（默认 `/opt/achievement-dashboard`）与端口（默认 8600） |
 | `POSTGRES_HOST` / `PORT` / `DB` / `USER` / `PASSWORD` | 数据库地址与凭据，原样传给容器。面板与库同机、容器走 host 网络，所以 `HOST` 填 `127.0.0.1` |
 | `RECOMMENDATION_HOST` / `RECOMMENDATION_PORT` | Go面板访问推荐服务的主机与端口，默认127.0.0.1/8605；不用填写http协议 |
+| `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` | 正式部署时供面板下载数据使用，仅传入容器运行环境，不写入前端或镜像 |
 
-**本机预览面板**时把数据库地址临时覆盖成公网地址（环境变量优先于 `.env`）：
-
-```bash
-cd dashboard && POSTGRES_HOST=82.157.208.173 go run . --port 8601
-```
-
-面板启动时会打印实际连的库（`数据库：host:port/db`），一眼能确认填对没有。
+本机预览见 §8，环境变量优先于 `.env`。面板启动时会打印实际连的库（`数据库：host:port/db`）。
 
 **首次在一台新机器上部署前的准备**：服务器装好 Docker 与 compose 插件；在**腾讯云控制台
 放行入站 TCP 8600**。就这两步——部署目录、容器 `.env`、报告文件都由脚本自动铺好。
-每次部署都会重新上传那份容器 `.env`，它只含 `POSTGRES_*` 与 `RECOMMENDATION_HOST/PORT`，
+每次部署都会重新上传容器 `.env`，它只含数据库配置、推荐连接配置与 OSS 下载凭据，
 **SSH 账号密码不会离开本机**。
 
 推荐服务（可解释推荐）是**独立部署包**，有自己的脚本、Compose 项目与数据卷，
@@ -233,7 +255,8 @@ docker compose down                     # 停掉（公网随即不可访问）
 
 curl -s localhost:8600/api/progress | head -c 200   # 数据接口
 curl -s -o /dev/null -w '%{http_code}\n' localhost:8600/   # 静态页
-ls -lh /opt/achievement-dashboard                   # 看二进制/报告是什么时候传上来的
+ls -lh /opt/achievement-dashboard/achievement-dashboard  # 面板二进制
+ls -lh /opt/achievement-dashboard/content/current/data/processed/analysis-report.json  # 持久化报告
 ```
 
 排障要点：

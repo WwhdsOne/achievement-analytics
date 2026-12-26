@@ -8,48 +8,61 @@ import (
 )
 
 // 所有聚合来自当前源表：一个语句得到一致的统计快照，不写库、不改结构。
-// 成就先按游戏聚合，以一次扫描同时计算总量、分布与稀有数量。
+// 游戏来源表均以 appid 为主键且外键指向 games，左连接后数各表的非空主键即为实际行数。
+// 标签按游戏和标签分别分组，关系行数只取游戏分组，避免重复统计。
 const sqlOverview = `WITH ach AS (
  SELECT appid, count(*) AS n,
  count(*) FILTER (WHERE percent < 1) AS rare,
  count(*) FILTER (WHERE percent >= 50) AS common
  FROM achievements GROUP BY appid
-), reviews AS (
- SELECT g.appid, CASE WHEN s.positive IS NOT NULL AND s.negative IS NOT NULL
+), ach_stats AS (
+ SELECT coalesce(sum(n),0)::bigint AS achievements, count(*) AS games,
+ percentile_cont(0.5) WITHIN GROUP (ORDER BY n)::float8 AS median,
+ count(*) FILTER (WHERE n >= 1000) AS thousand,
+ coalesce(sum(rare),0)::bigint AS rare, coalesce(sum(common),0)::bigint AS common
+ FROM ach
+), catalog AS (
+ SELECT g.appid, s.appid AS spy_id, ss.appid AS search_id, d.appid AS details_id, d.is_free,
+ CASE WHEN s.positive IS NOT NULL AND s.negative IS NOT NULL
  THEN s.positive::bigint+s.negative ELSE ss.review_count::bigint END AS n
  FROM games g LEFT JOIN steamspy_games s USING(appid)
  LEFT JOIN store_search_games ss USING(appid)
+ LEFT JOIN steam_appdetails d USING(appid)
+), game_stats AS (
+ SELECT count(*) AS games, count(spy_id) AS steamspy, count(search_id) AS store_search,
+ count(details_id) AS appdetails, count(*) FILTER (WHERE is_free) AS free,
+ count(*) FILTER (WHERE NOT is_free) AS paid, count(*) FILTER (WHERE is_free IS NULL) AS unknown
+ FROM catalog
 ), ranked AS (
  SELECT n, row_number() OVER (ORDER BY n DESC, appid) AS pos, count(*) OVER () AS total
- FROM reviews WHERE n >= 0
+ FROM catalog WHERE n >= 0
+), tag_groups AS (
+ SELECT appid, tag, count(*) AS n, count(*) FILTER (WHERE source='steamspy') AS spy
+ FROM game_tags GROUP BY GROUPING SETS ((appid), (tag))
 ), tags AS (
- SELECT count(*) AS relations, count(DISTINCT appid) AS games, count(DISTINCT tag) AS distinct_tags
- FROM game_tags WHERE source='steamspy'
-), payments AS (
- SELECT count(*) FILTER (WHERE d.is_free) AS free,
- count(*) FILTER (WHERE NOT d.is_free) AS paid,
- count(*) FILTER (WHERE d.is_free IS NULL) AS unknown
- FROM games g LEFT JOIN steam_appdetails d USING(appid)
+ SELECT coalesce(sum(n) FILTER (WHERE appid IS NOT NULL),0)::bigint AS game_tags,
+ coalesce(sum(spy) FILTER (WHERE appid IS NOT NULL),0)::bigint AS relations,
+ count(appid) FILTER (WHERE spy > 0) AS games, count(tag) FILTER (WHERE spy > 0) AS distinct_tags
+ FROM tag_groups
+), review_stats AS (
+ SELECT count(*) AS games, coalesce(sum(n),0)::bigint AS total,
+ percentile_cont(0.5) WITHIN GROUP (ORDER BY n)::float8 AS median,
+ count(*) FILTER (WHERE pos <= (total+99)/100) AS top_games,
+ coalesce(sum(n) FILTER (WHERE pos <= (total+99)/100),0)::bigint AS top_reviews,
+ count(*) FILTER (WHERE n = 0) AS zero,
+ count(*) FILTER (WHERE n BETWEEN 1 AND 99) AS under_100,
+ count(*) FILTER (WHERE n BETWEEN 100 AND 999) AS under_1000,
+ count(*) FILTER (WHERE n BETWEEN 1000 AND 9999) AS under_10000,
+ count(*) FILTER (WHERE n >= 10000) AS over_10000
+ FROM ranked
 )
-SELECT
- (SELECT count(*) FROM games),
- (SELECT coalesce(sum(n),0)::bigint FROM ach), (SELECT count(*) FROM ach),
- (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY n)::float8 FROM ach),
- (SELECT count(*) FROM ach WHERE n >= 1000),
- (SELECT coalesce(sum(rare),0)::bigint FROM ach), (SELECT coalesce(sum(common),0)::bigint FROM ach),
- tags.relations, tags.games, tags.distinct_tags,
- (SELECT count(*) FROM ranked),
- (SELECT coalesce(sum(n),0)::bigint FROM ranked),
- (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY n)::float8 FROM ranked),
- (SELECT count(*) FROM ranked WHERE pos <= ceil(total*0.01)),
- (SELECT coalesce(sum(n),0)::bigint FROM ranked WHERE pos <= ceil(total*0.01)),
- (SELECT count(*) FROM ranked WHERE n = 0),
- (SELECT count(*) FROM ranked WHERE n BETWEEN 1 AND 99),
- (SELECT count(*) FROM ranked WHERE n BETWEEN 100 AND 999),
- (SELECT count(*) FROM ranked WHERE n BETWEEN 1000 AND 9999),
- (SELECT count(*) FROM ranked WHERE n >= 10000),
- payments.free, payments.paid, payments.unknown
-FROM tags CROSS JOIN payments`
+SELECT g.games, a.achievements, a.games, a.median, a.thousand, a.rare, a.common,
+ t.relations, t.games, t.distinct_tags, t.game_tags, g.store_search, g.appdetails, g.steamspy,
+ (SELECT count(*) FROM rawg_games), (SELECT count(*) FROM fetch_tasks), (SELECT count(*) FROM ingest_log),
+ r.games, r.total, r.median, r.top_games, r.top_reviews,
+ r.zero, r.under_100, r.under_1000, r.under_10000, r.over_10000,
+ g.free, g.paid, g.unknown
+FROM game_stats g CROSS JOIN ach_stats a CROSS JOIN tags t CROSS JOIN review_stats r`
 
 type overviewCounts struct {
 	Games              int64    `json:"games"`
@@ -62,6 +75,13 @@ type overviewCounts struct {
 	TagRelations       int64    `json:"tag_relations"`
 	GamesWithTags      int64    `json:"games_with_tags"`
 	DistinctTags       int64    `json:"distinct_tags"`
+	GameTags           int64    `json:"game_tags"`
+	StoreSearchGames   int64    `json:"store_search_games"`
+	SteamAppdetails    int64    `json:"steam_appdetails"`
+	SteamspyGames      int64    `json:"steamspy_games"`
+	RawgGames          int64    `json:"rawg_games"`
+	FetchTasks         int64    `json:"fetch_tasks"`
+	IngestLog          int64    `json:"ingest_log"`
 }
 
 type overviewReviews struct {
@@ -109,6 +129,8 @@ func (a *api) overview(ctx context.Context) (*overviewResponse, error) {
 	err := a.pool.QueryRow(ctx, sqlOverview).Scan(
 		&c.Games, &c.Achievements, &c.GamesWithAch, &c.MedianAch, &c.ThousandAchGames,
 		&c.RareAchievements, &c.CommonAchievements, &c.TagRelations, &c.GamesWithTags, &c.DistinctTags,
+		&c.GameTags, &c.StoreSearchGames, &c.SteamAppdetails, &c.SteamspyGames,
+		&c.RawgGames, &c.FetchTasks, &c.IngestLog,
 		&r.Games, &r.Total, &r.Median, &r.TopGames, &r.TopReviews,
 		&r.Zero, &r.Under100, &r.Under1000, &r.Under10000, &r.Over10000,
 		&p.Free, &p.Paid, &p.Unknown,
@@ -130,5 +152,5 @@ func (a *api) handleOverview(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, resp)
+	writeJSON(w, r, resp)
 }

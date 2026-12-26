@@ -27,28 +27,39 @@
 服务都跑在腾讯云那台机器上，**在本机执行**，服务器不需要仓库：
 
 ```bash
-bash dashboard/deploy.sh      # 状态面板（Go 只读，含推荐服务连接配置）
-bash result/ZZY/deploy.sh     # 可解释推荐服务（Python，独立包与数据卷）
+bash dashboard/deploy.sh      # 状态面板（本机自动用 Bun 构建前端，再交叉编译 Go）
+# 当前线上使用 Rust 版本，复用本地生成并校验过的推荐快照
+bash result/ZZY/rust-recommendation/deploy.sh --data-file result/ZZY/rust-recommendation/build/deploy/recommendation.sqlite
+bash result/ZZY/deploy.sh     # 可选的 Python 版本，独立包与数据卷
 
+bash dashboard/deploy.sh --prepare-only    # 面板本机校验、构建和打包
 bash result/ZZY/deploy.sh --prepare-only   # 只在本机打包检查，不连服务器/数据库
 bash result/ZZY/deploy.sh --refresh-data   # 仅需要更新推荐服务数据时显式刷新
 ```
 
-两份脚本默认读同一份 `dashboard/.env`（不入 git），凭据不出本机。
+部署脚本默认读同一份 `dashboard/.env`（不入 git），SSH 凭据不出本机。
 完整用法与环境变量见 [`docs/commands.md`](docs/commands.md) §9、§10。
 
 ## 状态面板
 
-面板已部署，需要网址请发 issue 提醒我。
+面板已部署，需要网址请发 issue 提醒我。首页展示 11 项采集统计。展开「统计口径与标签明细」，可查看 SteamSpy 标签关联条数和去重后的标签种数。首页「游戏标签关联」涵盖所有来源。
 
-Go 后端 + 前端打进同一个二进制，镜像 16MB、容器内存约 6MB。`dashboard/` 是自包含的：
-`go.mod`、`.env`、`Dockerfile`、`docker-compose.yml`、`deploy.sh` 都在这个目录里。
+首页的「多节点并行抢任务」动画演示多台采集机怎样从共享队列各领一批、写回结果，并在掉线节点的租约到期后接手未完成的任务。
+
+点「进入驾驶舱」或顶部「星舰突击」，再点「开始出击」，即可体验第一人称 3D 空战。用鼠标或 WASD 转向，按住左键开火，右键锁定后按 F 发射导弹。触屏可用摇杆和屏幕按钮。点扬声器或按 M 切换音效。完整操作与统计口径见 [命令手册](docs/commands.md) §8。
+
+本机预览需要 Bun 和 Go。在 `dashboard/` 里用 Bun 生成 `dist/index.html` 和带哈希的静态资源，
+Go 编译时用 `//go:embed` 将它们打进只读面板的二进制。服务器无需安装 Bun。
+研究原页、图表和报告独立存放，详见 [命令手册](docs/commands.md) §9。
 
 ```bash
-# 本机预览：dashboard/.env 里的 POSTGRES_HOST 是给容器用的 127.0.0.1，
-# 本机要临时覆盖成公网地址（环境变量优先于 .env）
-cd dashboard && POSTGRES_HOST=82.157.208.173 go run . --port 8601
+cd dashboard
+bun install --frozen-lockfile --ignore-scripts && bun run build
+# 临时覆盖 dashboard/.env 中供容器使用的数据库地址
+POSTGRES_HOST=82.157.208.173 go run . --port 8601
 ```
+
+打开 `http://127.0.0.1:8601/`。修改前端源文件后，重新执行 `bun run build`，再重启 `go run`。
 
 ## 常用命令
 
@@ -62,7 +73,7 @@ uv run python -m cleaning.worker --appid <id>        # 单款游戏补数据
 
 ```
 crawler/ · cleaning/   采集管道（采集已完成，补数据仍走这里）
-dashboard/             状态面板（自包含 Go 模块）
+dashboard/             状态面板（Bun 构建前端，Go 提供只读服务）
 docs/                  plan.md 选题方向 · commands.md 命令手册 · experiments.md 面板实验记录
 result/<缩写>/         每人的产物与实验记录
 scripts/               浏览器验收脚本

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from playwright.sync_api import Page, expect, sync_playwright
@@ -141,8 +142,10 @@ def main() -> None:
             assert image.ok and image.headers["content-type"] == "image/png"
             original = Path(__file__).resolve().parents[1] / "result/YMT/figures" / filename
             assert image.body() == original.read_bytes()
-        for asset in ("clusters.js", "clusters.css"):
-            assert context.request.get(args.url + "/assets/" + asset).ok
+        html = context.request.get(args.url + "/").text()
+        for ext in ("js", "css"):
+            entry = re.search(rf'"/assets/app-[\w-]+\.{ext}"', html)
+            assert entry and context.request.get(args.url + entry.group()[1:-1]).ok
         assert context.request.post(args.url + "/api/game/crawl").status == 404
         for width, height in ((1440, 1000), (768, 1024), (390, 844), (320, 740)):
             page = context.new_page()

@@ -1,3 +1,4 @@
+import { escapeHtml, lookup, switchView } from './core.js';
 /* 一个入口串起发现、搜索、详情与对比；不依赖分析报告。 */
 (() => {
   'use strict';
@@ -24,11 +25,14 @@
 
   function message(text) { el('exploreMessage').textContent = text; }
 
-  // 搜索与发现分成两个标签页；提示区在两页共用（见 index.html）。
-  function switchExploreTab(name) {
-    document.querySelectorAll('[data-explore-tab]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.exploreTab === name)));
-    el('exploreTabSearch').classList.toggle('hidden', name !== 'search');
-    el('exploreTabDiscover').classList.toggle('hidden', name !== 'discover');
+  function showResults(active) {
+    el('exploreTabSearch').classList.toggle('hidden', !active);
+    el('exploreTabDiscover').classList.toggle('hidden', active);
+    if (!active) {
+      ++searchToken;
+      message('');
+      el('exploreInput').value = '';
+    }
   }
 
   function gameButton(game) { return `<button type="button" class="text-button" data-game="${Number(game.appid)}">${esc(title(game))}</button>`; }
@@ -45,10 +49,10 @@
   function cards(games) {
     return games.map(game => `<article class="explore-game">
       ${cover(game)}
-      <div class="game-card-top"><span>${esc(game.release_date?.slice(0,4) || '发售日未知')} · ${game.is_free === true ? '免费游戏' : 'Steam'}</span></div>
-      <h3>${gameButton(game)}</h3><div class="game-card-numbers">
+      <div class="game-card-top"><h3>${gameButton(game)}</h3><span>${esc(game.release_date?.slice(0,4) || '—')}</span></div>
+      <div class="game-card-numbers">
         <div><strong>${num(game.reviews)}</strong><span>条评价</span></div>
-        <div><strong>${pct(game.approval)}</strong><span>好评率</span></div>
+        <div><strong class="approval">${pct(game.approval)}</strong><span>好评率</span></div>
         <div><strong>${num(game.ach_count)}</strong><span>个成就</span></div>
       </div></article>`).join('');
   }
@@ -93,7 +97,7 @@
     if (!value) { message('输入游戏名称、AppID 或 Steam 商店链接。'); return; }
     const id = parseAppID(value);
     if (id) {
-      el('searchResults').classList.add('hidden');
+      showResults(false);
       message('');
       navigate(id);
       return;
@@ -101,13 +105,19 @@
     if (/^https?:\/\//i.test(value) || /^\d+$/.test(value) || [...value].length > 100) {
       message('请输入有效的 AppID、Steam 商店链接，或 100 字以内的游戏名称。'); return;
     }
+    if (lastGame) {
+      history.pushState(null, '', '#explore');
+      route();
+    }
+    showResults(true);
     el('searchResults').classList.remove('hidden');
     el('searchResults').innerHTML = '<p class="explore-note">正在搜索…</p>';
+    el('searchResults').scrollIntoView({block:'start', behavior:'auto'});
     message('');
     try {
       const data = await json('/api/explore?mode=search&q=' + encodeURIComponent(value));
       if (token !== searchToken) return;
-      el('searchResults').innerHTML = `<div class="section-heading"><h2>“${esc(value)}”的搜索结果</h2><span>${data.games.length ? '最多显示 20 款' : '没有找到匹配的游戏'}</span></div><div class="game-grid">${cards(data.games)}</div>`;
+      el('searchResults').innerHTML = `<div class="section-heading"><h2>“${esc(value)}”的搜索结果</h2><span>${data.games.length ? '最多显示 20 款' : '没有找到匹配的游戏'}</span><button class="reset-result" data-explore-tab="discover">返回发现</button></div><div class="game-grid">${cards(data.games)}</div>`;
     } catch (error) {
       if (token === searchToken) el('searchResults').innerHTML = `<p>${esc(error.message)} <button class="text-button" data-retry="search">重试</button></p>`;
     }
@@ -200,6 +210,7 @@
     el('gameStory').classList.remove('hidden');
     el('gameStory').innerHTML = '<p class="explore-note loading-story">正在读取游戏详情…</p>';
     for (const key of ['resultCard','infoCard','achCard']) el(key).classList.add('hidden');
+    el('gameStory').scrollIntoView({block:'start'});
     try {
       const data = await bundle(id);
       if (token !== gameToken) return;
@@ -209,7 +220,9 @@
       if (token !== gameToken) return;
       el('gameStory').innerHTML = `<p class="explore-note">${esc(error.message)} <button class="text-button" data-retry="game">重试</button></p>`;
     }
-    if (token === gameToken) el('gameStory').scrollIntoView({behavior:'smooth',block:'start'});
+    if (token === gameToken) {
+      el('gameStory').insertAdjacentHTML('afterbegin','<a class="return-games" href="#explore">← 返回游戏探索</a>');
+    }
   }
 
   function navigate(id) {
@@ -221,6 +234,7 @@
 
   function open() {
     if (!started) { started = true; discover('popular'); }
+    window.Overview.open();
     if (!location.hash.startsWith('#explore')) location.hash = '#explore';
   }
 
@@ -229,7 +243,7 @@
     if (/^#research(?:\/|$)/.test(hash)) { ++gameToken; switchView('research'); return; }
     if (hash === '#cloud') { location.hash = '#overview'; return; }
     if (hash === '#queue' || hash === '#overview' || hash === '#download') { ++gameToken; switchView(hash.slice(1)); return; }
-    if (!/^#explore(?:\/game\/[1-9]\d*)?$/.test(hash)) { location.hash = '#explore'; return; }
+    if (!/^#explore(?:\/game\/[1-9]\d*)?$/.test(hash)) { history.replaceState(null, '', '#explore'); }
     switchView('analysis');
     const match = hash.match(/^#explore\/game\/([1-9]\d*)$/);
     if (match) selectGame(Number(match[1]));
@@ -237,24 +251,26 @@
       ++gameToken; lastGame = null;
       el('gameStory').classList.add('hidden');
       for (const key of ['resultCard','infoCard','achCard']) el(key).classList.add('hidden');
-      window.scrollTo({top:0, behavior:'smooth'});
+      window.scrollTo(0,0);
     }
   }
 
   // 复用单款详情的三个折叠块，入口与路由只有一份。
   for (const key of ['achCard','infoCard','resultCard']) el('gameDetailMount').appendChild(el(key));
-  const sort = document.createElement('label');
-  sort.className = 'discovery-sort';
-  sort.innerHTML = '换个数字，看看顺序怎么变 <select id="discoveryMetric"><option value="reviews">评价数量</option><option value="approval">好评率</option><option value="ach_count">成就数量</option></select><small>只调整当前展示游戏的顺序</small>';
-  el('discoveryGames').before(sort);
   el('discoveryMetric').addEventListener('change', event => { metric = event.target.value; renderDiscovery(); });
   el('exploreSearch').addEventListener('submit', search);
+  el('exploreInput').addEventListener('input', () => {
+    if (!el('exploreInput').value) showResults(false);
+  });
   el('randomGame').addEventListener('click', random);
   el('viewAnalysis').addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
     if (button.dataset.game) navigate(Number(button.dataset.game));
-    if (button.dataset.exploreTab) switchExploreTab(button.dataset.exploreTab);
+    if (button.dataset.exploreTab === 'discover') {
+      showResults(false);
+      if (lastGame) location.hash = '#explore';
+    }
     if (button.dataset.discovery) discover(button.dataset.discovery);
     if (button.dataset.retry === 'discovery') discover(mode);
     if (button.dataset.retry === 'search') search();
@@ -266,6 +282,9 @@
     img.hidden = true;
     img.closest('.game-cover').classList.add('cover-missing');
   }, true);
+  for (const link of document.querySelectorAll('.mast a[href="#explore"]')) {
+    link.onclick = () => { showResults(false); window.scrollTo(0,0); };
+  }
   window.Explore = {open};
   window.addEventListener('hashchange', route);
   route();

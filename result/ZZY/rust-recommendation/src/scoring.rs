@@ -23,7 +23,8 @@ pub const FIELDS: [(&str, &str, &str, &str, f64); 4] = [
         0.0,
     ),
 ];
-type Profile = BTreeMap<String, BTreeMap<String, Value>>;
+type Edges = BTreeMap<String, Value>;
+type Profile = BTreeMap<String, Edges>;
 
 /// Faithfully rounded sum using the same partial-sums strategy as math.fsum.
 pub fn fsum(values: impl IntoIterator<Item = f64>) -> f64 {
@@ -83,7 +84,7 @@ fn profile(conn: &Connection, appid: i64, proofs: bool) -> Result<Profile> {
     let sql = if proofs {
         "SELECT field,entity_id,json FROM relations WHERE game_id=?1 ORDER BY field,entity_id"
     } else {
-        "SELECT field,entity_id,NULL FROM relations WHERE game_id=?1 ORDER BY field,entity_id"
+        "SELECT field,entity_id FROM relations WHERE game_id=?1 AND field!='publishers' ORDER BY field,entity_id"
     };
     let mut stmt = conn.prepare_cached(sql)?;
     let mut rows = stmt.query([appid])?;
@@ -103,8 +104,9 @@ fn profile(conn: &Connection, appid: i64, proofs: bool) -> Result<Profile> {
 }
 
 fn entity(conn: &Connection, id: &str) -> Result<Value> {
-    let raw: String =
-        conn.query_row("SELECT json FROM entities WHERE id=?1", [id], |r| r.get(0))?;
+    let raw: String = conn
+        .prepare_cached("SELECT json FROM entities WHERE id=?1")?
+        .query_row([id], |r| r.get(0))?;
     Ok(serde_json::from_str(&raw)?)
 }
 
@@ -115,24 +117,23 @@ fn name(conn: &Connection, appid: i64) -> Result<Value> {
 struct Reference<'a> {
     conn: &'a Connection,
     games: i64,
-    filter: String,
-    excluded: String,
-    cache: HashMap<(String, String), (i64, f64)>,
+    frequency: rusqlite::Statement<'a>,
+    // Imported entity IDs have a validated, field-specific prefix.
+    cache: HashMap<String, (i64, f64)>,
 }
 impl Reference<'_> {
+    fn remember(&mut self, id: String, frequency: i64) -> (i64, f64) {
+        let idf = ((self.games + 1) as f64 / (frequency + 1) as f64).ln() + 1.0;
+        self.cache.insert(id, (frequency, idf));
+        (frequency, idf)
+    }
+
     fn weight(&mut self, field: &str, id: &str) -> Result<(i64, f64)> {
-        let key = (field.to_owned(), id.to_owned());
-        if let Some(v) = self.cache.get(&key) {
+        if let Some(v) = self.cache.get(id) {
             return Ok(*v);
         }
-        let sql = format!(
-            "SELECT COUNT(*) FROM relations r JOIN games g ON g.appid=r.game_id WHERE r.field=?1 AND r.entity_id=?2 AND {} AND g.appid NOT IN ({})",
-            self.filter, self.excluded
-        );
-        let frequency: i64 = self.conn.query_row(&sql, [field, id], |r| r.get(0))?;
-        let idf = ((self.games + 1) as f64 / (frequency + 1) as f64).ln() + 1.0;
-        self.cache.insert(key, (frequency, idf));
-        Ok((frequency, idf))
+        let frequency: i64 = self.frequency.query_row([field, id], |r| r.get(0))?;
+        Ok(self.remember(id.to_owned(), frequency))
     }
     fn describe_entity(&mut self, field: &str, id: &str) -> Result<Value> {
         let (df, idf) = self.weight(field, id)?;
@@ -142,12 +143,55 @@ impl Reference<'_> {
     }
 }
 
+// Ranking and explanations share exactly the same IDF sums. Both maps are
+// sorted and duplicate-free. Each entity contributes once to the union.
+fn jaccard(
+    reference: &mut Reference,
+    field: &str,
+    a: &Edges,
+    b: &Edges,
+) -> Result<(f64, f64, f64)> {
+    let mut shared = Vec::new();
+    let mut union = Vec::with_capacity(a.len() + b.len());
+    for id in a.keys() {
+        let w = reference.weight(field, id)?.1;
+        union.push(w);
+        if b.contains_key(id) {
+            shared.push(w);
+        }
+    }
+    for id in b.keys().filter(|id| !a.contains_key(*id)) {
+        union.push(reference.weight(field, id)?.1);
+    }
+    let numerator = fsum(shared);
+    let denominator = fsum(union);
+    let similarity = if denominator > 0.0 {
+        numerator / denominator
+    } else {
+        0.0
+    };
+    Ok((numerator, denominator, similarity))
+}
+
+// Only top-k results need JSON, evidence and zero-weight relations.
+fn rank_score(reference: &mut Reference, query: &Profile, candidate: &Profile) -> Result<f64> {
+    let mut scores = [0.0; FIELDS.len()];
+    for (slot, (field, _, _, _, weight)) in scores.iter_mut().zip(FIELDS) {
+        let a = &query[field];
+        let b = &candidate[field];
+        if weight == 0.0 || !a.keys().any(|id| b.contains_key(id)) {
+            continue;
+        }
+        *slot = weight * jaccard(reference, field, a, b)?.2;
+    }
+    Ok(fsum(scores))
+}
+
 fn components(
     reference: &mut Reference,
     seed: i64,
     query: &Profile,
     candidate: &Profile,
-    complete: bool,
     joint: bool,
     seed_weight: f64,
 ) -> Result<Value> {
@@ -159,21 +203,7 @@ fn components(
         let shared: Vec<_> = a.keys().filter(|e| b.contains_key(*e)).collect();
         let only_a: Vec<_> = a.keys().filter(|e| !b.contains_key(*e)).collect();
         let only_b: Vec<_> = b.keys().filter(|e| !a.contains_key(*e)).collect();
-        let mut shared_weights = Vec::new();
-        for id in &shared {
-            shared_weights.push(reference.weight(field, id)?.1);
-        }
-        let mut union_weights = Vec::new();
-        for id in &union {
-            union_weights.push(reference.weight(field, id)?.1);
-        }
-        let numerator = fsum(shared_weights);
-        let denominator = fsum(union_weights);
-        let similarity = if denominator != 0.0 {
-            numerator / denominator
-        } else {
-            0.0
-        };
+        let (numerator, denominator, similarity) = jaccard(reference, field, a, b)?;
         let status = if a.is_empty() && b.is_empty() {
             "both_missing"
         } else if a.is_empty() {
@@ -188,7 +218,7 @@ fn components(
         let mut component = json!({"weight":weight,"status":status,"used_for_score":weight>0.0,
             "seed_entity_count":a.len(),"candidate_entity_count":b.len(),"shared_entity_count":shared.len(),
             "numerator":numerator,"denominator":denominator,"similarity":similarity,"weighted_score":weight*similarity});
-        if complete {
+        {
             let mut describe_many = |ids: Vec<&String>| -> Result<Vec<Value>> {
                 ids.into_iter()
                     .map(|id| reference.describe_entity(field, id))
@@ -363,18 +393,34 @@ pub fn recommend(
             "empty_reason":"所选种子未全部通过推荐资格；请查看seed_checks原因，不对其余种子偷偷继续。"}).as_object().unwrap().clone());
         return Ok(report);
     }
-    let reference_games: i64 = conn.query_row(
-        &format!("SELECT COUNT(*) FROM games g WHERE {filter} AND g.appid NOT IN ({excluded})"),
-        [],
-        |r| r.get(0),
-    )?;
+    let eligible =
+        format!("SELECT g.appid FROM games g WHERE {filter} AND g.appid NOT IN ({excluded})");
+    let reference_games: i64 =
+        conn.query_row(&format!("SELECT COUNT(*) FROM ({eligible})"), [], |r| {
+            r.get(0)
+        })?;
     let mut reference = Reference {
         conn,
         games: reference_games,
-        filter: filter.clone(),
-        excluded: excluded.clone(),
+        frequency: conn.prepare(&format!(
+            "SELECT COUNT(*) FROM relations r JOIN games g ON g.appid=r.game_id
+             WHERE r.field=?1 AND r.entity_id=?2 AND {filter} AND g.appid NOT IN ({excluded})"
+        ))?,
         cache: HashMap::new(),
     };
+    // Count common tags and genres in a single covering-index pass. Sparse
+    // developer and publisher evidence is fetched only when needed.
+    if reference_games > 0 {
+        let mut counts = conn.prepare(&format!(
+            "SELECT entity_id,COUNT(*) FROM relations INDEXED BY relations_lookup
+             WHERE field IN ('tags','genres') AND game_id IN ({eligible})
+             GROUP BY field,entity_id"
+        ))?;
+        let mut rows = counts.query([])?;
+        while let Some(row) = rows.next()? {
+            reference.remember(row.get(0)?, row.get(1)?);
+        }
+    }
     let profiles = seeds
         .iter()
         .map(|s| profile(conn, *s, true))
@@ -382,7 +428,8 @@ pub fn recommend(
     let joint = seeds.len() > 1;
     let seed_weight = 1.0 / seeds.len() as f64;
     let sql = format!(
-        "SELECT DISTINCT r.game_id FROM relations s JOIN relations r ON r.field=s.field AND r.entity_id=s.entity_id JOIN games g ON g.appid=r.game_id WHERE s.game_id IN ({excluded}) AND s.field IN ('tags','genres','developers') AND {filter} AND r.game_id NOT IN ({excluded}) ORDER BY r.game_id"
+        "SELECT DISTINCT r.game_id FROM relations s JOIN relations r ON r.field=s.field AND r.entity_id=s.entity_id
+         WHERE s.game_id IN ({excluded}) AND s.field IN ('tags','genres','developers') AND r.game_id IN ({eligible}) ORDER BY r.game_id"
     );
     let mut stmt = conn.prepare(&sql)?;
     let mut candidates = stmt.query([])?;
@@ -391,16 +438,8 @@ pub fn recommend(
         let id: i64 = row.get(0)?;
         let candidate = profile(conn, id, false)?;
         let mut scores = Vec::new();
-        for (seed, query) in seeds.iter().zip(&profiles) {
-            scores.push(score(&components(
-                &mut reference,
-                *seed,
-                query,
-                &candidate,
-                false,
-                joint,
-                seed_weight,
-            )?));
+        for query in &profiles {
+            scores.push(rank_score(&mut reference, query, &candidate)?);
         }
         let total = if joint {
             fsum(scores.into_iter().map(|s| s * seed_weight))
@@ -424,15 +463,8 @@ pub fn recommend(
             "release_date":details["release_date"],"release_year":details["release_year"]});
         let mut contributions = Vec::new();
         for (seed, query) in seeds.iter().zip(&profiles) {
-            let relations = components(
-                &mut reference,
-                *seed,
-                query,
-                &candidate,
-                true,
-                joint,
-                seed_weight,
-            )?;
+            let relations =
+                components(&mut reference, *seed, query, &candidate, joint, seed_weight)?;
             let s = score(&relations);
             contributions.push(json!({"appid":seed,"score":s,"weight":seed_weight,"contribution":s*seed_weight,"relations":relations}));
         }

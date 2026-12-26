@@ -1,0 +1,12 @@
+{
+  "name": "achievement-atlas",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts"
+  },
+  "dependencies": {
+    "three": "0.180.0",
+    "wordcloud": "1.2.2"
+  }
+}

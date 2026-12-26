@@ -1,3 +1,4 @@
+import { escapeHtml } from './core.js';
 /* YMT 冻结研究成果：只读汇总，不在浏览器重新聚类。 */
 (() => {
   'use strict';

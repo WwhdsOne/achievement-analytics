@@ -3,245 +3,40 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>achievement-analytics · 游戏探索</title>
-<link rel="icon" type="image/png" href="/favicon.png" />
-<style>
-  /* ── MONO tokens（对齐 lieflat-charts / mono-tokens.js）──────────── */
-  :root {
-    --INK:   #1C1C1A;
-    --PAPER: #F0EFEB;
-    --MUTED: #8F8E88;
-    --FAINT: #C6C5BF;
-    --GRID:  #DEDDD6;
-    --L1: #1C1C1A; --L2: #4A4944; --L3: #6A6963; --L4: #8F8E88;
-    --L5: #B0AFA9; --L6: #C6C5BF; --L7: #D8D7D1;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: #E3E2DC;
-    font-family: 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-    color: var(--INK);
-    padding: 0 24px 80px;
-    -webkit-font-smoothing: antialiased;
-  }
-  .wrap { max-width: 920px; margin: 0 auto; }
-
-  /* ── 顶部导航 ── */
-  nav {
-    position: sticky; top: 0; z-index: 10;
-    background: #E3E2DCF2; backdrop-filter: blur(8px);
-    display: flex; align-items: center; gap: 28px;
-    padding: 18px 2px 14px; margin-bottom: 20px;
-    border-bottom: 1px solid var(--GRID);
-  }
-  nav .brand { font-size: 13px; font-weight: 800; letter-spacing: .1em; }
-  nav .tabs { display: flex; gap: 20px; margin-left: auto; }
-  nav .tab {
-    background: none; border: none; cursor: pointer; padding: 4px 2px;
-    font: inherit; font-size: 13px; font-weight: 600; color: var(--MUTED);
-    border-bottom: 2px solid transparent; transition: color .2s, border-color .2s;
-  }
-  nav .tab:hover { color: var(--INK); }
-  nav .tab.active { color: var(--INK); border-bottom-color: var(--INK); }
-  .card {
-    background: var(--PAPER);
-    border-radius: 24px;
-    padding: 28px 28px 20px;
-    margin-bottom: 20px;
-  }
-  .hidden { display: none; }
-  h2 { font-size: 16.5px; font-weight: 700; letter-spacing: -.02em; margin-bottom: 4px; }
-  .sub { color: var(--MUTED); font-size: 12.5px; margin-bottom: 16px; }
-  .src {
-    margin-top: 14px; color: var(--FAINT);
-    font-size: 10px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase;
-  }
-  .num { font-variant-numeric: tabular-nums; }
-
-  /* KPI 行 */
-  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px; }
-  .kpi .v { font-size: 34px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-  .kpi .k { font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--MUTED); margin-top: 2px; }
-  @media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
-
-  /* 逐源进度 */
-  .row {
-    display: grid; grid-template-columns: 130px 1fr 190px;
-    gap: 14px; align-items: center;
-    padding: 11px 0; border-top: 1px solid var(--GRID);
-  }
-  .row:first-of-type { border-top: none; }
-  .row .name { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
-               position: relative; cursor: help; width: fit-content; }
-  /* 悬浮说明：黑底纸字（token tipLight），hover 出现 */
-  .name .tip {
-    display: none; position: absolute; left: 0; top: calc(100% + 10px); z-index: 30;
-    width: 280px; background: var(--INK); color: var(--PAPER);
-    border-radius: 12px; padding: 12px 14px;
-    font-size: 12px; font-weight: 400; line-height: 1.75;
-    letter-spacing: 0; text-transform: none; cursor: default;
-    box-shadow: 0 8px 24px #1C1C1A22;
-  }
-  .name .tip b { display: block; font-weight: 700; margin-bottom: 4px; letter-spacing: .02em; }
-  .name:hover .tip { display: block; }
-
-  /* 类型词云：wordcloud2.js 渲染，颜色每次刷新随机 */
-  .cloud { position: relative; width: 100%; height: 500px; }
-  .cloud canvas { width: 100%; height: 100%; display: block; }
-  #cloudTip, #tagTip {
-    display: none; position: absolute; z-index: 30; pointer-events: none;
-    background: var(--INK); color: var(--PAPER); border-radius: 12px; padding: 8px 12px;
-    font-size: 12px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums;
-  }
-  .empty-note {
-    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    color: var(--MUTED); font-size: 13px;
-  }
-  .pop { animation: pop .5s cubic-bezier(.2,.7,.3,1.3) both; }
-  @keyframes pop { from { transform: scale(0); opacity: 0; } to { transform: none; opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { .pop { animation: none; } }
-
-  /* 游戏信息卡：三个源三列 */
-  .igrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
-  @media (max-width: 760px) { .igrid { grid-template-columns: 1fr; } }
-  .iblk-lbl {
-    font-size: 10px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase;
-    color: var(--MUTED); margin-bottom: 8px;
-  }
-  .kvrow {
-    display: flex; justify-content: space-between; gap: 10px;
-    padding: 6px 0; border-top: 1px solid var(--GRID); font-size: 12px;
-  }
-  .kvrow .k { color: var(--MUTED); white-space: nowrap; }
-  .kvrow .v { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .kvrow .v .faint { color: var(--FAINT); font-weight: 500; }
-  .stbar { display: grid; grid-template-columns: 44px 1fr 40px; gap: 8px; align-items: center; padding: 3px 0; font-size: 11.5px; }
-  .stbar .sk { color: var(--MUTED); }
-  .stbar .sv { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .stbar .track { height: 4px; background: var(--L7); border-radius: 99px; overflow: hidden; }
-  .stbar .fill { height: 100%; background: var(--INK); border-radius: 99px; }
-  .track { background: var(--L7); border-radius: 99px; height: 6px; overflow: hidden; }
-  .fill  { background: var(--INK); border-radius: 99px; height: 100%; width: 0;
-           transition: width .9s cubic-bezier(.165,.84,.44,1); }
-  .counts { font-size: 11.5px; color: var(--MUTED); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .counts b { color: var(--INK); font-weight: 700; }
-  @media (max-width: 720px) { .row { grid-template-columns: 96px 1fr; } .counts { grid-column: 1 / -1; text-align: left; } }
-
-  /* 查询区 */
-  .lookup { display: flex; gap: 12px; margin-bottom: 14px; }
-  input {
-    flex: 1; background: transparent; border: none; border-bottom: 1.5px solid var(--FAINT);
-    font: inherit; font-size: 18px; font-weight: 600; letter-spacing: .02em;
-    padding: 6px 2px; color: var(--INK); outline: none; font-variant-numeric: tabular-nums;
-  }
-  input:focus { border-bottom-color: var(--INK); }
-  input::placeholder { color: var(--FAINT); font-weight: 500; }
-  button {
-    background: var(--INK); color: var(--PAPER); border: none; cursor: pointer;
-    font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .02em;
-    padding: 10px 22px; border-radius: 99px; transition: opacity .2s;
-  }
-  button:hover { opacity: .82; }
-  button:disabled { opacity: .35; cursor: default; }
-
-  /* 游戏结果 */
-  .gname { font-size: 17px; font-weight: 800; letter-spacing: -.01em; margin: 6px 0 12px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  .chip {
-    font-size: 11.5px; font-weight: 600; padding: 4px 12px; border-radius: 99px;
-    font-variant-numeric: tabular-nums;
-  }
-  .chip small { font-weight: 500; opacity: .75; }
-  .st-ok      { background: var(--L1); color: var(--PAPER); }
-  .st-empty   { background: var(--L4); color: var(--PAPER); }
-  .st-skipped { background: var(--L6); color: var(--INK); }
-  .st-pending { background: transparent; color: var(--L2); box-shadow: inset 0 0 0 1.5px var(--FAINT); }
-  .st-error   { background: transparent; color: var(--INK); box-shadow: inset 0 0 0 1.5px var(--INK); }
-  .st-exhausted { background: var(--L2); color: var(--PAPER); }
-  .st-none    { background: transparent; color: var(--FAINT); box-shadow: inset 0 0 0 1.5px var(--GRID); }
-  .meta { color: var(--MUTED); font-size: 12px; line-height: 1.8; }
-  .meta b { color: var(--INK); font-weight: 600; }
-  #missingBox:empty, #achBox:empty { display: none; }
-
-  /* 缺失源 */
-  .missing-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-  .missing-label { font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--MUTED); }
-  .chip.miss { background: transparent; color: var(--INK); box-shadow: inset 0 0 0 1.5px var(--INK); }
-  .allgood { font-size: 12px; color: var(--MUTED); margin-bottom: 12px; }
-
-  /* 完成率曲线 */
-  #curveWrap { position: relative; }
-  #curveWrap svg { display: block; width: 100%; height: 220px; }
-  .curve-tip {
-    display: none; position: absolute; z-index: 30; pointer-events: none;
-    background: var(--INK); color: var(--PAPER); border-radius: 10px; padding: 7px 11px;
-    font-size: 12px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums;
-  }
-  .curve-empty { color: var(--MUTED); font-size: 13px; padding: 20px 0; }
-
-  /* 成就表 */
-  .ach-head { display: flex; gap: 8px; margin-bottom: 10px; }
-  .ach-head .lbl { font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--MUTED); align-self: center; }
-  .ach-head button {
-    padding: 3px 12px; font-size: 11px; border-radius: 99px;
-    background: transparent; color: var(--MUTED); border: 1.5px solid var(--FAINT);
-  }
-  .ach-head button.active { color: var(--PAPER); background: var(--INK); border-color: var(--INK); }
-  .atable { width: 100%; border-collapse: collapse; text-align: center; }
-  .atable td { padding: 7px 8px; border-top: 1px solid var(--GRID); font-size: 12.5px; vertical-align: middle; }
-  .atable tr:first-child td { border-top: none; }
-  .atable .pos  { color: var(--FAINT); font-size: 11px; width: 30px; font-variant-numeric: tabular-nums; }
-  .atable .disp { font-weight: 600; }
-  .atable .api  { color: var(--FAINT); font-size: 11px; }
-  .atable .pct  { text-align: center; font-weight: 700; width: 52px; font-variant-numeric: tabular-nums; }
-  .atable .barc { width: 130px; }
-  .atable .track { height: 4px; }
-  .atable .fill { transition: width .9s cubic-bezier(.165,.84,.44,1); }
-
-  /* 入场动画 */
-  .fade { animation: fade .9s ease both; }
-  @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { .fade { animation: none; } .fill { transition: none; } }
-
-  /* ── 页脚备案号 ──
-     body 底色是 #E3E2DC、卡片才是 --PAPER，页脚直接落在底色上。
-     颜色取同色板里深一档的 --L3：--MUTED 在这个底上只有 2.5:1 对比度，
-     备案号是必显信息，太淡不合适；--L3 约 4.2:1，既看得清又仍是安静的页脚。 */
-  footer.icp {
-    max-width: 920px;              /* 与 .wrap 同宽，跟正文列对齐 */
-    margin: 4px auto 0;
-    text-align: center;
-    font-size: 11px; letter-spacing: .04em;
-    color: var(--L3);
-  }
-  footer.icp a { color: inherit; text-decoration: none; }
-  footer.icp a:hover { color: var(--INK); text-decoration: underline; }
-</style>
-<link rel="stylesheet" href="/assets/explore.css">
-<link rel="stylesheet" href="/assets/research.css">
-<link rel="stylesheet" href="/assets/clusters.css">
-<link rel="stylesheet" href="/assets/trends.css">
-<link rel="stylesheet" href="/assets/retention.css">
+<title>星舰突击 · 成就星图</title>
+<meta name="theme-color" content="#070b18">
+<meta name="description" content="驾驶战机守卫地球轨道，探索五万多款 Steam 游戏的公开成就与口碑，按玩家标签和游戏类型发现下一款游戏。">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://cdn.akamai.steamstatic.com" crossorigin>
+<link rel="stylesheet" href="./app.css">
+<script type="module" src="./app.js"></script>
 </head>
 <body>
 
-<nav>
-  <div class="brand">ACHIEVEMENT-ANALYTICS</div>
+<nav class="mast" aria-label="主导航">
+  <a class="brand" href="#explore" aria-label="成就星图首页">
+    <svg viewBox="0 0 44 44" aria-hidden="true"><defs><linearGradient id="badge" x1="0" y1="0" x2=".85" y2="1"><stop stop-color="#87faff"/><stop offset=".5" stop-color="#719cff"/><stop offset="1" stop-color="#bc89ff"/></linearGradient></defs>
+      <path fill="url(#badge)" fill-rule="evenodd" d="M22 1 42 11 39 29 22 43 5 29 2 11ZM22 7 9 14 11 26 22 36 33 26 35 14Z"/>
+      <path fill="#eefaff" d="m22 10 3.2 7.6 8 .8-6.1 5.2 1.8 7.2L22 27l-6.9 3.8 1.8-7.2-6.1-5.2 8-.8Z"/>
+    </svg>成就星图
+  </a>
   <div class="tabs">
-    <button class="tab active" id="tabAnalysis" onclick="switchView('analysis')">游戏探索</button>
-    <button class="tab" id="tabQueue" onclick="switchView('queue')">队列总览</button>
-    <button class="tab" id="tabCloud" onclick="switchView('overview')">数据全景</button>
-    <button class="tab" id="tabResearch" onclick="switchView('research')">研究成果</button>
-    <button class="tab" id="tabDownload" onclick="switchView('download')">数据下载</button>
+    <a class="tab active" id="tabAnalysis" href="#explore">游戏探索</a>
+    <a class="tab" id="tabCloud" href="#overview">数据全景</a>
+    <a class="tab" id="tabResearch" href="#research/recommendation">研究成果</a>
+    <a class="tab" id="tabQueue" href="#queue">队列总览</a>
+    <a class="tab" id="tabDownload" href="#download">数据下载</a>
   </div>
+  <button class="arcade-trigger" id="arcadeBtn" data-earth="./earth.jpg" data-sound="./cockpit.mp3" aria-haspopup="dialog" title="进入 3D 太空空战"><i data-icon="pad"></i>星舰突击 <small>3D</small></button>
 </nav>
+<div class="notice" id="notice" hidden role="alert"></div>
 
-<div class="wrap">
+<div class="wrap research-wide">
 
   <div id="viewDownload" class="hidden">
     <header class="explore-heading">
       <div class="explore-eyebrow">THE COMPLETE DATASET</div>
-      <h1>把数据，<br>带回去研究。</h1>
+      <h1>数据下载</h1>
       <p>代码公开，数据共享。下载完整 PostgreSQL 数据归档，继续你的学习与研究。</p>
     </header>
     <section class="card" aria-labelledby="downloadTitle">
@@ -270,7 +65,7 @@
   <div id="viewResearch" class="hidden">
     <header class="explore-heading research-heading">
       <div class="explore-eyebrow">FIVE PERSPECTIVES ON PLAY</div>
-      <h1>我们为什么，<br>选择这些游戏？</h1>
+      <h1>研究成果</h1>
       <p>从类型潮流到玩家偏好，看看五个方向的研究成果。</p>
       <div class="research-dashboard-links" role="group" aria-label="Dashboard 原有内容">
         <a href="#explore"><strong>游戏探索 ↗</strong><span>查看单款游戏、成就与口碑</span></a>
@@ -285,44 +80,107 @@
     <footer class="explore-footer">来源：Steam / SteamSpy / <a href="https://rawg.io/" target="_blank" rel="noopener noreferrer">RAWG</a> · 各方向的数据范围与版本以成果说明为准。</footer>
   </div>
 
-  <div id="viewAnalysis" class="hidden">
-    <header class="explore-heading">
-      <div class="explore-eyebrow">THE GAMES, IN NUMBERS</div>
-      <h1>熟悉的游戏，<br>还有你没见过的数字。</h1>
-      <p>找一款游戏，看看成就、口碑与玩家标签。</p>
-      <div class="explore-view-tabs" role="group" aria-label="探索方式">
-        <button type="button" data-explore-tab="search" aria-pressed="false">搜索游戏</button>
-        <button type="button" data-explore-tab="discover" aria-pressed="true">发现游戏</button>
+  <div id="viewAnalysis">
+    <header class="cosmos" id="cosmos">
+      <section class="sortie" aria-labelledby="flightTitle">
+        <img src="./starfleet.webp" alt="" fetchpriority="high" class="flight-art">
+        <div class="plasma" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="mission">
+          <div class="mission-type"><i></i> ORBITAL DEFENSE <span> / </span> 3D 太空空战</div>
+          <h1 id="flightTitle">星舰<span>突击</span></h1>
+          <p>驾驶战机，守卫地球轨道。</p>
+          <button type="button" id="launchGame" aria-haspopup="dialog">
+            <i data-icon="play"></i><span>进入驾驶舱</span><i data-icon="arrow"></i>
+          </button>
+          <div class="devices">第一人称飞行　 /　 支持键鼠与触控</div>
+        </div>
+      </section>
+      <div class="intro">
+        <div class="game-search">
+        <form id="exploreSearch" role="search">
+          <label class="sr-only" for="exploreInput">游戏名称、AppID 或 Steam 商店链接</label>
+          <i data-icon="search"></i>
+          <input id="exploreInput" placeholder="游戏名、AppID 或 Steam 链接" autocomplete="off" maxlength="200" enterkeyhint="search">
+          <button type="submit" aria-label="搜索游戏" id="exploreSearchBtn"><i data-icon="arrow"></i></button>
+        </form>
+        <div class="quick"><span>热门搜索</span><button data-game="367520">空洞骑士</button><button data-game="1245620">艾尔登法环</button><button data-game="2358720">黑神话：悟空</button></div>
+        </div>
+        <div class="stats" aria-label="数据库收录总量">
+          <a href="#overview"><i data-icon="pad"></i><b id="heroGames" data-count="games">—</b><span>收录游戏</span></a>
+          <a href="#overview"><i data-icon="cup"></i><b id="heroAch" data-count="achievements">—</b><span>成就记录</span></a>
+          <a href="#overview"><i data-icon="tag"></i><b id="heroTags" data-count="game_tags">—</b><span>游戏标签关联</span></a>
+        </div>
       </div>
+
     </header>
-    <!-- 两个探索方式的共用提示区：搜索报错与随便逛逛的状态都打在这里 -->
+    <section class="collection" aria-label="项目采集规模">
+      <div class="collection-header">
+        <h2><i data-icon="database"></i>数据采集规模</h2>
+        <span id="captureTime" role="status">正在汇总数据库记录…</span>
+        <a href="#overview">数据全景 <i data-icon="launch"></i></a>
+      </div>
+      <dl>
+        <div><dt>逐款采集任务</dt><dd data-count="fetch_tasks">—</dd></div>
+        <div><dt>采集日志</dt><dd data-count="ingest_log">—</dd></div>
+        <div><dt>Steam 商店索引</dt><dd data-count="store_search_games">—</dd></div>
+        <div><dt>Steam 商店详情</dt><dd data-count="steam_appdetails">—</dd></div>
+        <div><dt>SteamSpy 记录</dt><dd data-count="steamspy_games">—</dd></div>
+        <div><dt>RAWG 记录</dt><dd data-count="rawg_games">—</dd></div>
+      </dl>
+      <details><summary>统计口径与标签明细</summary>
+        按各表实际记录数统计，同一游戏可出现在多个来源中。一次任务可能有多条采集日志。
+        游戏标签关联包含所有来源，其中 SteamSpy 有 <b data-count="tag_relations">—</b> 条关联，去重后为 <b data-count="distinct_tags">—</b> 种标签。
+        <a href="#queue">查看采集队列</a>
+      </details>
+    </section>
+    <section class="harvest" aria-labelledby="harvestTitle">
+      <div class="harvest-copy">
+        <div class="harvest-tag">采集原理 <i></i> 机制演示</div>
+        <h2 id="harvestTitle">多节点<span>并行抢任务</span></h2>
+        <p>所有采集机地位相同，共用一条 PostgreSQL 队列。每条任务对应一款游戏的一个数据源。</p>
+        <ol>
+          <li><b>同时抢占</b>每批最多领 20 条，跳过已锁定的任务。</li>
+          <li><b>谁快谁多做</b>写回结果后，空闲节点继续领下一批。</li>
+          <li><b>掉线接力</b>5 分钟租约到期后，其他节点可接手未完成的任务。</li>
+        </ol>
+      </div>
+      <figure class="harvest-stage">
+        <svg id="harvestFlow" viewBox="0 0 560 252" role="img" aria-label="三台同级采集机从共享队列分批领取任务，将采集结果写入数据库。B 掉线后，租约到期的任务由 A 接手。"></svg>
+        <figcaption>
+          <span id="harvestStep">A、B、C 分别领取不同批次</span>
+          <button id="flowToggle" type="button" aria-label="暂停演示"></button>
+          <button id="flowReplay" type="button" aria-label="重播演示" title="重播演示"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg></button>
+        </figcaption>
+      </figure>
+    </section>
     <div id="exploreMessage" role="status"></div>
-    <section id="exploreTabSearch" class="explore-tab-panel hidden" aria-label="搜索游戏">
-      <form id="exploreSearch" class="explore-search">
-        <label class="sr-only" for="exploreInput">游戏名称、AppID 或 Steam 商店链接</label>
-        <input id="exploreInput" placeholder="游戏名 / AppID / Steam 商店链接" autocomplete="off" maxlength="200">
-        <button type="submit" id="exploreSearchBtn">找游戏 ↗</button>
-      </form>
+    <div id="gameStory" class="hidden" aria-live="polite"></div>
+    <div id="gameDetailMount"></div>
+    <section id="exploreTabSearch" class="hidden" aria-label="搜索游戏">
       <section id="searchResults" class="hidden" aria-label="搜索结果"></section>
     </section>
-    <section id="exploreTabDiscover" class="explore-tab-panel" aria-label="发现游戏">
-      <div class="section-heading"><h2>从这里开始</h2><button type="button" id="randomGame" class="ghost">随便逛逛 ↝</button></div>
-      <div class="discovery-tabs" role="group" aria-label="发现方式">
-        <button data-discovery="popular" aria-pressed="true">大家聊得最多</button>
-        <button data-discovery="achievements" aria-pressed="false">成就清单特别长</button>
-        <button data-discovery="free" aria-pressed="false">免费，也很热闹</button>
+    <section id="exploreTabDiscover" aria-label="发现游戏">
+      <div class="discovery-tools">
+        <h2><i data-icon="compass"></i>发现游戏</h2>
+        <div class="discovery-tabs" role="group" aria-label="发现方式">
+          <button data-discovery="popular" aria-pressed="true"><i data-icon="fire"></i>热门游戏</button>
+          <button data-discovery="achievements" aria-pressed="false"><i data-icon="cup"></i>成就丰富</button>
+          <button data-discovery="free" aria-pressed="false"><i data-icon="gift"></i>免费游戏</button>
+        </div>
+        <div class="discovery-actions">
+          <button type="button" id="randomGame"><i data-icon="shuffle"></i>随机探索</button>
+          <label class="discovery-sort"><i data-icon="sort"></i><select id="discoveryMetric" aria-label="当前列表排序"><option value="reviews">评价数量</option><option value="approval">好评率</option><option value="ach_count">成就数量</option></select><i data-icon="down"></i></label>
+        </div>
       </div>
       <div id="discoveryGames" class="game-grid" aria-live="polite">正在寻找游戏…</div>
       <p class="explore-note">当前数据库中的游戏 · 评价数量来自 SteamSpy，缺失时使用商店搜索记录；数据为采集时快照。</p>
     </section>
-    <div id="gameStory" class="hidden" aria-live="polite"></div>
-    <div id="gameDetailMount"></div>
     <footer class="explore-footer">来源：Steam 商店 / Steam 全局成就 / SteamSpy / <a href="https://rawg.io/" target="_blank" rel="noopener noreferrer">RAWG</a> · 封面来自 Steam 图片 CDN，联网加载。游戏级公开数据的采集时间可在每款游戏的数据详情中查看。</footer>
   </div>
 
   <!-- ════ 视图一：队列总览 ════ -->
   <div id="viewQueue" class="hidden">
-    <p class="nav-purpose">队列总览：展示抓取任务进度、各数据源缺口与真实落库数量，用于检查数据获取状态。</p>
+    <header class="explore-heading"><div class="explore-eyebrow">INGEST MONITOR</div><h1>队列总览</h1><p>查看采集进度、数据源缺口与入库数量。</p></header>
     <div class="card fade">
       <h2>数据获取总览</h2>
       <div class="sub" id="ovSub">共享队列状态 · 每 5s 自动刷新</div>
@@ -356,7 +214,6 @@
   <!-- ════ 视图二：AppID 查询 ════ -->
   <div id="viewGame" class="hidden">
     <input id="appidInput" type="hidden">
-    <button id="lookupBtn" class="hidden" type="button">查询</button>
 
     <details class="card fade hidden" id="resultCard">
       <summary>数据详情 · 来源与采集时间</summary>
@@ -383,12 +240,12 @@
       <div class="sub" id="achSub">解锁率取自全局完成率接口 · 名称来自社区页按位映射</div>
       <div class="ach-head">
         <span class="lbl">排序</span>
-        <button id="sortPct" class="active" onclick="renderAchievements('pct')">按解锁率</button>
-        <button id="sortPos" onclick="renderAchievements('pos')">按游戏内顺序</button>
+        <button id="sortPct" class="active">按解锁率</button>
+        <button id="sortPos">按游戏内顺序</button>
       </div>
-      <label class="ach-search-label">查找成就 <input id="achievementSearch" placeholder="输入成就展示名称" oninput="renderAchievements(currentSort)"></label>
+      <label class="ach-search-label">查找成就 <input id="achievementSearch" placeholder="输入成就展示名称"></label>
       <table class="atable"><tbody id="achBody"></tbody></table>
-      <div class="achievement-pages"><button id="achPrevious" onclick="achievementPage--; renderAchievements(currentSort, false)">上一页</button><span id="achievementPageNote"></span><button id="achNext" onclick="achievementPage++; renderAchievements(currentSort, false)">下一页</button></div>
+      <div class="achievement-pages"><button id="achPrevious">上一页</button><span id="achievementPageNote"></span><button id="achNext">下一页</button></div>
       <div class="src">条长 = 全局解锁率 · 0–100%</div>
     </details>
 
@@ -396,9 +253,17 @@
 
   <!-- ════ 视图三：数据全景 ════ -->
   <div id="viewCloud" class="hidden">
-    <header class="explore-heading">
+    <header class="explore-heading panorama">
+      <div class="orbit" id="orbit" aria-hidden="true">
+        <img class="poster" src="./trophy.webp" alt="" loading="lazy">
+        <canvas id="trophy"></canvas>
+      </div>
+      <div id="motionTools" hidden>
+        <span><i data-icon="orbit"></i>拖动旋转</span>
+        <button id="pauseScene" aria-label="暂停动画" title="暂停动画"><i data-icon="pause"></i></button>
+      </div>
       <div class="explore-eyebrow">A WIDER VIEW OF GAMES</div>
-      <h1>把视野拉远，<br>游戏世界有多大？</h1>
+      <h1>数据全景</h1>
       <p>成就、评价和玩家标签，把数据库中的游戏放在一起看。</p>
     </header>
     <div id="overviewContent" aria-live="polite"><p class="explore-note">正在汇总数据…</p></div>
@@ -422,411 +287,6 @@
   <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">京ICP备2025120689号-1</a>
 </footer>
 
-<script>
-const $ = id => document.getElementById(id);
-const fmt = n => (n ?? 0).toLocaleString('en-US');
-let wordCloudRequest = null;
-
-/** 词云脚本只在访问词云时加载，不阻塞游戏探索。 */
-function ensureWordCloud() {
-  if (typeof WordCloud !== 'undefined') return Promise.resolve();
-  if (!wordCloudRequest) wordCloudRequest = new Promise(resolve => {
-    const script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/wordcloud@1.2.2/src/wordcloud2.js';
-    script.onload = () => resolve();
-    script.onerror = () => { wordCloudRequest = null; resolve(); };
-    document.head.appendChild(script);
-  });
-  return wordCloudRequest;
-}
-
-/* ── 视图切换 ── */
-function switchView(v) {
-  const wasOverview = !$('viewCloud').classList.contains('hidden');
-  const wasResearch = !$('viewResearch').classList.contains('hidden');
-  if (v === 'game') v = 'analysis';
-  if (v === 'cloud') v = 'overview';
-  $('viewAnalysis').classList.toggle('hidden', v !== 'analysis');
-  $('tabAnalysis').classList.toggle('active', v === 'analysis');
-  document.querySelector('.wrap').classList.toggle('research-wide', v === 'analysis' || v === 'overview' || v === 'research');
-  $('viewResearch').classList.toggle('hidden', v !== 'research');
-  $('tabResearch').classList.toggle('active', v === 'research');
-  $('viewDownload').classList.toggle('hidden', v !== 'download');
-  $('tabDownload').classList.toggle('active', v === 'download');
-  $('viewQueue').classList.toggle('hidden', v !== 'queue');
-  $('viewCloud').classList.toggle('hidden', v !== 'overview');
-  $('tabQueue').classList.toggle('active', v === 'queue');
-  $('tabCloud').classList.toggle('active', v === 'overview');
-  if (v === 'overview') {
-    if (!wasOverview) window.scrollTo(0, 0);
-    if (window.Overview) window.Overview.open();
-    if (!wasOverview) ensureWordCloud().then(() => {
-      if (!$('viewCloud').classList.contains('hidden')) loadTags().catch(() => cloudNote('tagCloud', '标签数据暂时无法读取，重新进入此页可重试。'));
-    });
-  }
-  if (v === 'queue') loadProgress().catch(() => { $('ovSub').textContent = '查询失败，稍后自动重试'; });
-  if (v === 'analysis' && window.Explore) window.Explore.open();
-  if (v === 'research') {
-    if (!wasResearch) window.scrollTo(0, 0);
-    if (!location.hash.startsWith('#research/')) location.hash = '#research/recommendation';
-    if (window.Research) window.Research.open();
-    return;
-  }
-  if (v !== 'analysis' && location.hash !== '#' + v) location.hash = v;
-}
-
-/* ── 词云：wordcloud2.js 渲染，颜色每次刷新随机 ── */
-function randomColor() {
-  // 每个词随机色相，饱和度/明度受控，保证在纸灰底上可读且整体协调
-  const h = Math.floor(Math.random() * 360);
-  const s = 40 + Math.floor(Math.random() * 30);   // 40–70%
-  const l = 28 + Math.floor(Math.random() * 17);   // 28–45%
-  return `hsl(${h}, ${s}%, ${l}%)`;
-}
-
-function cloudNote(boxId, msg) {
-  const box = $(boxId);
-  let n = box.querySelector('.empty-note');
-  if (!n) {
-    n = document.createElement('div');
-    n.className = 'empty-note';
-    box.appendChild(n);
-  }
-  n.textContent = msg;
-}
-
-/** 通用词云绘制。items = [{text, weight, tip}]，weight 需已做 sqrt（面积 ∝ 数量） */
-function drawWordCloud({ canvasId, boxId, tipId, items }) {
-  const box = $(boxId), canvas = $(canvasId), tip = $(tipId);
-  const note = box.querySelector('.empty-note');
-  if (note) note.remove();
-  if (typeof WordCloud === 'undefined') {
-    cloudNote(boxId, 'wordcloud2.js 加载失败（需要联网加载 CDN 脚本）');
-    return;
-  }
-  if (!items.length) {
-    cloudNote(boxId, '还没有数据，等 worker 跑一会儿再来看');
-    return;
-  }
-
-  const dpr = window.devicePixelRatio || 1;
-  const W = box.clientWidth || 860, H = 500;
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-
-  const maxW = Math.max(...items.map(i => i.weight));
-  const byText = new Map(items.map(i => [i.text, i.tip]));
-
-  WordCloud(canvas, {
-    list: items.map(i => [i.text, i.weight]),
-    // weightFactor 把最大词放大到 ~64 CSS px；minSize 保底让长尾词不被静默丢弃
-    weightFactor: (64 / (maxW || 1)) * dpr,
-    minSize: 9 * dpr,
-    gridSize: 6 * dpr,
-    fontFamily: 'Inter, sans-serif',
-    fontWeight: 700,
-    color: () => randomColor(),
-    backgroundColor: 'rgba(240, 239, 235, 0)',   // 透出卡片纸灰底
-    shuffle: false,                               // 布局确定：大词居中向外螺旋
-    rotateRatio: 0,                               // 全部水平，可读性优先
-    clearCanvas: true,
-    hover: (item, _defaultStyle, e) => {
-      if (!item) { tip.style.display = 'none'; return; }
-      tip.style.display = 'block';
-      tip.textContent = byText.get(item[0]) || item[0];
-      const rect = box.getBoundingClientRect();
-      tip.style.left = Math.min(e.clientX - rect.left + 14, rect.width - 190) + 'px';
-      tip.style.top = (e.clientY - rect.top + 14) + 'px';
-    },
-  });
-}
-
-/* SteamSpy 玩家标签词云 */
-async function loadTags() {
-  const response = await fetch('/api/tags');
-  if (!response.ok) throw new Error('标签读取失败');
-  const d = await response.json();
-  $('tagGames').textContent = fmt(d.games_with_tags);
-  const total = d.games_with_tags || 0;
-  drawWordCloud({
-    canvasId: 'tagCanvas', boxId: 'tagCloud', tipId: 'tagTip',
-    items: (d.tags || []).map(t => ({
-      text: t.tag,
-      weight: Math.sqrt(t.games),
-      tip: `${fmt(t.games)} 款 · ${fmt(t.votes)} 票 · 占已抓 ${total ? (t.games / total * 100).toFixed(1) : 0}%`,
-    })),
-  });
-}
-
-/* ── 队列总览（失败自动重试：库抖动/重启时不至于永远停在「–」）── */
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-/* 各源的字段说明（鼠标悬停源名时展示） */
-const SOURCE_TIPS = {
-  appdetails_en: '官方英文名 name_en · 游戏类型 type · 是否免费 · 定价（分）· 发售日 · 开发商 · 发行商 · 官方 genres / categories · 评价总数 recommendations',
-  appdetails_zh: '官方中文名 name_zh 等本地化信息（同一张表，与英文版各拉一次，互不覆盖成就与统计字段）',
-  global_ach: '每个成就的<b>全局解锁率</b> percent（内部名 + 完成率）。Q1 难度建模与游戏难度特征的数据来源',
-  community_ach: '成就的<b>展示名</b> display_name + 描述（玩家可读）。与 global_ach 按位对齐完成内部名 → 展示名映射',
-  steamspy: '拥有量区间 owners · 同时在线 ccu · 好评/差评数 positive / negative · 平均与中位游玩时长 average / median_forever',
-  rawg: 'metacritic 媒体评分 · 社区评分 rating / ratings_count · 题材 genres · 平均时长 playtime · 关注数 added_count · 玩家状态分布（拥有 / 通关 / 弃坑 / 想玩 / 在玩）',
-};
-
-async function loadProgress() {
-  const d = await (await fetch('/api/progress')).json();
-  const b = d.by_status || {};
-  const t = d.tables || {};
-  const doneAll = d.total - (b.pending || 0);
-
-  $('kpiGames').textContent    = fmt(d.games);
-  $('kpiDoneRate').textContent = d.total ? (doneAll / d.total * 100).toFixed(1) + '%' : '–';
-  $('kpiPending').textContent  = fmt(b.pending || 0);
-  $('kpiAch').textContent      = fmt(t.achievements);
-  $('kpiAchNamed').textContent = fmt(t.achievements_named);
-  $('kpiTotal').textContent    = fmt(d.total);
-
-  const gaps = [];
-  if (b.empty)     gaps.push(`empty ${fmt(b.empty)}`);
-  if (b.skipped)   gaps.push(`skip ${fmt(b.skipped)}`);
-  if (b.error || b.exhausted) gaps.push(`exh ${fmt((b.error||0)+(b.exhausted||0))}`);
-  if (b.pending)   gaps.push(`待抓 ${fmt(b.pending)}`);
-  $('ovSub').textContent = d.finished
-    ? '全部任务已到终态 · 数据获取已完成'
-    : '仍在抓取中 · 每 5s 自动刷新';
-  $('ovNote').innerHTML = d.finished
-    ? `非 ok 共 <b>${fmt(gaps.length ? (d.total - (b.ok||0)) : 0)}</b> 条（${gaps.join(' · ')}）` +
-      (d.mapping_unresolved ? ` · 映射待处理 <b>${d.mapping_unresolved}</b> 条` : ' · 映射台账已清')
-    : `剩余未完成 <b>${fmt(d.remaining)}</b> 条`;
-
-  // 逐源：完成率 + 缺口分类
-  const box = $('sources');
-  box.innerHTML = '';
-  for (const s of d.sources) {
-    // 不满 100% 时保留一位小数：99.6% 被四舍五入成 100% 会把缺口藏起来
-    const rate = s.total ? s.ok / s.total * 100 : 0;
-    const pct = Math.round(rate * 10) / 10;
-    const barW = Math.min(rate, 100);
-    const parts = [];
-    if (s.empty)   parts.push(`<span title="该源确实没有这份数据">empty ${fmt(s.empty)}</span>`);
-    if (s.skipped) parts.push(`<span title="游戏无成就，被整体剔除">skip ${fmt(s.skipped)}</span>`);
-    const ex = (s.error || 0) + (s.exhausted || 0);
-    if (ex)        parts.push(`<span title="重试耗尽（终态，可复核）">exh ${fmt(ex)}</span>`);
-    if (s.pending) parts.push(`<span style="color:var(--INK);font-weight:700">待抓 ${fmt(s.pending)}</span>`);
-    const gap = parts.length ? parts.join(' · ') : '<span style="color:var(--L4)">无缺口</span>';
-    const row = document.createElement('div');
-    row.className = 'row';
-    row.innerHTML =
-      `<div class="name">${s.source}` +
-      `<div class="tip"><b>${s.source}</b>${SOURCE_TIPS[s.source] || ''}</div></div>` +
-      `<div class="track"><div class="fill" style="width:${barW}%"></div></div>` +
-      `<div class="counts"><b>${fmt(s.ok)}</b>/${fmt(s.total)} = <b>${pct}%</b> ｜ ${gap}</div>`;
-    box.appendChild(row);
-  }
-
-  // 落库数据量
-  if ($('tableCounts')) {
-    const rows = [
-      ['games（游戏帧）', fmt(d.games)],
-      ['achievements（成就完成率）', fmt(t.achievements)],
-      ['　└ 已有展示名（映射完成）', fmt(t.achievements_named)],
-      ['　└ 覆盖游戏数', fmt(t.games_with_ach)],
-      ['steam_appdetails（商店详情）', fmt(t.steam_appdetails)],
-      ['steamspy_games（拥有量/时长）', fmt(t.steamspy_games)],
-      ['rawg_games（评分/弃坑分布）', fmt(t.rawg_games)],
-      ['game_tags（玩家标签）', fmt(t.game_tags)],
-      ['　└ 覆盖游戏数（steamspy）', fmt(t.games_with_tags)],
-    ];
-    $('tableCounts').innerHTML = rows.map(
-      ([k, v]) => `<tr><td style="color:var(--MUTED)">${k}</td><td class="num" style="font-weight:700">${v}</td></tr>`
-    ).join('');
-  }
-}
-
-async function progressLoop() {
-  for (;;) {
-    if ($('viewQueue').classList.contains('hidden')) { await sleep(5000); continue; }
-    try {
-      await loadProgress();
-      await sleep(5000);
-    } catch (e) {
-      $('ovSub').textContent = '查询失败，自动重试中（检查云库连接）';
-      await sleep(2000);
-    }
-  }
-}
-
-/* ── 单款查询 ── */
-let currentAch = [];
-let currentSort = 'pct';
-let achievementPage = 0;
-const achievementPageSize = 50;
-
-async function lookup(appid, data) {
-  const d = data || await (await fetch('/api/game?appid=' + appid)).json();
-  $('resultCard').classList.remove('hidden');
-  if (d.error) {
-    $('gname').textContent = `未收录 · appid ${appid}`;
-    $('missingBox').innerHTML = '';
-    $('taskChips').innerHTML = '';
-    $('gmeta').innerHTML = `${d.error || '不在库中'}。面板只读，不提供补录入口。`;
-    $('achCard').classList.add('hidden');
-    $('infoCard').classList.add('hidden');
-    return { notFound: true };
-  }
-
-  currentAch = d.achievements_list || [];
-  currentSort = 'pct';
-  achievementPage = 0;
-  $('achievementSearch').value = '';
-  for (const key of ['resultCard', 'infoCard', 'achCard']) $(key).open = false;
-  $('sortPct').classList.add('active');
-  $('sortPos').classList.remove('active');
-
-  $('gname').innerHTML =
-    `${escapeHtml(d.name_zh || d.name || '（未命名）')} <span style="color:var(--MUTED);font-weight:500">· ${d.appid}</span>`;
-
-  // 逐源判定分三类：拿到 / 该源确实没有 / 缺口（未抓或不确定）
-  const srcs = d.sources || [];
-  const gapList = srcs.filter(s => s.verdict === 'gap').map(s => s.source);
-  const noData  = srcs.filter(s => s.verdict === 'no_data').map(s => s.source);
-  let mHtml = '';
-  if (gapList.length) {
-    mHtml += `<span class="missing-label">缺数据 · ${gapList.length}/6</span>` +
-             gapList.map(s => `<span class="chip miss">${s}</span>`).join('');
-  }
-  if (noData.length) {
-    mHtml += `<span class="missing-label" style="margin-left:8px">该源无数据 · ${noData.length}/6</span>` +
-             noData.map(s => `<span class="chip" title="终态判定：该源确实没有这份数据（empty/skipped）">${s}</span>`).join('');
-  }
-  if (!gapList.length && !noData.length) {
-    mHtml = `<span class="allgood">六个源数据齐全，无缺失</span>`;
-  }
-  $('missingBox').innerHTML = mHtml;
-
-  // 任务状态芯片
-  $('taskChips').innerHTML = (d.tasks.length
-    ? d.tasks
-    : [{source:'—', status:'none', attempts:0}]
-  ).map(t =>
-    `<span class="chip st-${t.status}">${t.source} · ${t.status}${t.attempts ? ` <small>×${t.attempts}</small>` : ''}</span>`
-  ).join('');
-
-  const c = d.counts || {};
-  $('gmeta').innerHTML =
-    `数据落地：<b>${fmt(c.achievements)}</b> 条成就 · <b>${fmt(c.appdetails)}</b> 份 appdetails · ` +
-    `<b>${fmt(c.steamspy)}</b> 条 SteamSpy · <b>${fmt(c.rawg)}</b> 条 RAWG · <b>${fmt(c.tags)}</b> 条标签<br>` +
-    `最近抓取：${d.last_fetched_at ? new Date(d.last_fetched_at).toLocaleString('zh-CN') : '从未'}`;
-
-  renderInfo(d);
-  const hasInfo = !!(d.appdetails || d.steamspy || d.rawg);
-  $('infoCard').classList.toggle('hidden', !hasInfo);
-  if (hasInfo) $('infoCard').open = true; // 返回探索页的复位会把它关掉，详情每次都默认展开
-
-  // 成就表
-  $('achCard').classList.toggle('hidden', !currentAch.length);
-  $('achSub').textContent = currentAch.length
-    ? `共 ${currentAch.length} 个成就 · 解锁率取自全局完成率接口 · 名称来自社区页按位映射`
-    : '';
-  renderAchievements(currentSort);
-  return d;
-}
-
-function renderAchievements(sort, reset = true) {
-  if (reset) achievementPage = 0;
-  currentSort = sort;
-  $('sortPct').classList.toggle('active', sort === 'pct');
-  $('sortPos').classList.toggle('active', sort === 'pos');
-  const query = $('achievementSearch').value.trim().toLocaleLowerCase();
-  const matches = currentAch.filter(a => !query || (a.display_name || '').toLocaleLowerCase().includes(query)).sort((a, b) =>
-    sort === 'pct' ? b.percent - a.percent : a.position - b.position);
-  const totalPages = Math.max(1, Math.ceil(matches.length / achievementPageSize));
-  achievementPage = Math.max(0, Math.min(achievementPage, totalPages - 1));
-  const rows = matches.slice(achievementPage * achievementPageSize, (achievementPage + 1) * achievementPageSize);
-  $('achPrevious').disabled = achievementPage === 0;
-  $('achNext').disabled = achievementPage >= totalPages - 1;
-  $('achievementPageNote').textContent = `第 ${achievementPage + 1} / ${totalPages} 页 · ${matches.length} 个成就`;
-  $('achBody').innerHTML = rows.map(a =>
-    `<tr>` +
-    `<td class="pos">${a.position}</td>` +
-    `<td class="disp">${escapeHtml(a.display_name || '名称待核对')}</td>` +
-    `<td class="barc"><div class="track"><div class="fill" style="width:${a.percent}%"></div></div></td>` +
-    `<td class="pct">${a.percent.toFixed(1)}%</td>` +
-    `</tr>`).join('');
-}
-
-function escapeHtml(s) {
-  return String(s ?? '').replace(/[&<>"']/g,
-    c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-
-/* ── 游戏信息全览：三个源的字段全量展示 ── */
-function renderInfo(d) {
-  const NA = '<span class="faint">–</span>';
-  const kv = (k, v) => `<div class="kvrow"><span class="k">${k}</span><span class="v">${v ?? NA}</span></div>`;
-  const arr = a => (a && a.length) ? a.map(escapeHtml).join(' / ') : NA;
-
-  /* Steam 商店 */
-  const app = d.appdetails;
-  $('infoSteam').innerHTML = !app ? kv('说明', '') :
-    kv('类型', app.type ? escapeHtml(app.type) : NA) +
-    kv('付费方式', app.is_free === true ? '免费' : app.is_free === false ? '付费 · 当前售价请查看 Steam 商店' : NA) +
-    kv('发售日', app.release_date ? app.release_date : NA) +
-    kv('开发商', arr(app.developers)) +
-    kv('发行商', arr(app.publishers)) +
-    kv('官方类型', arr(app.valve_genres)) +
-    kv('标签类别', arr(app.valve_categories)) +
-    kv('评价总数', app.recommendations != null ? fmt(app.recommendations) : NA);
-
-  /* SteamSpy */
-  const spy = d.steamspy;
-  let spyHtml;
-  if (!spy) spyHtml = '';
-  else {
-    const totalRev = (spy.positive || 0) + (spy.negative || 0);
-    const rate = totalRev ? Math.round(spy.positive / totalRev * 100) + '%' : NA;
-    spyHtml =
-      kv('拥有量区间', spy.owners ? escapeHtml(spy.owners) : NA) +
-      kv('采集时在线', spy.ccu != null ? fmt(spy.ccu) : NA) +
-      kv('好评 / 差评', `${fmt(spy.positive)} / ${fmt(spy.negative)}`) +
-      kv('好评率', rate);
-  }
-  $('infoSpy').innerHTML = spyHtml;
-
-  /* RAWG */
-  const rawg = d.rawg;
-  let rawgHtml;
-  if (!rawg) rawgHtml = '';
-  else {
-    rawgHtml =
-      kv('Metacritic', rawg.metacritic != null ? escapeHtml(rawg.metacritic) : NA) +
-      kv('社区评分', rawg.rating != null ? `${rawg.rating} / 5` : NA) +
-      kv('评分数', rawg.ratings_count != null ? fmt(rawg.ratings_count) : NA) +
-      kv('题材', arr(rawg.genres)) +
-      kv('记录时长', rawg.playtime > 0 ? rawg.playtime + ' 小时' : NA) +
-      kv('被收录次数', rawg.added_count != null ? fmt(rawg.added_count) : NA);
-  }
-  $('infoRawg').innerHTML = rawgHtml;
-}
-
-async function doLookup() {
-  const appid = parseInt($('appidInput').value, 10);
-  if (!appid) return;
-  $('lookupBtn').disabled = true;
-  try { await lookup(appid); } finally { $('lookupBtn').disabled = false; }
-}
-
-/* 面板只读：原先的「立即抓取」入口已删除。要补数据请用命令行
-   `uv run python -m cleaning.worker --appid <id>`。 */
-
-$('lookupBtn').addEventListener('click', doLookup);
-$('appidInput').addEventListener('keydown', e => { if (e.key === 'Enter') doLookup(); });
-
-progressLoop();
-</script>
-<script src="/assets/overview.js"></script>
-<script src="/assets/research.js"></script>
-<script src="/assets/clusters.js"></script>
-<script src="/assets/trends.js"></script>
-<script src="/assets/retention.js"></script>
-<script src="/assets/explore.js"></script>
+<noscript>请启用 JavaScript 以使用游戏探索、研究成果和小游戏。</noscript>
 </body>
 </html>

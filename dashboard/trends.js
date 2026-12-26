@@ -1,3 +1,4 @@
+import { escapeHtml } from './core.js';
 /* YJH 第二版冻结成果：原图与汇总只读展示，不重新查询或计算研究模型。 */
 (() => {
   'use strict';

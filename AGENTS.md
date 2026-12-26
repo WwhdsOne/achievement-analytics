@@ -20,9 +20,8 @@ cleaning/   抓取编排与入库，**产物是 PostgreSQL 数据仓库**，不�
             · writers.py 单源抓取+入库 · seed.py 灌全量游戏 · worker.py gap 驱动回填
             · rawg_keys.py RAWG 密钥池（多 key 协调取用）
             · repair_mapping.py 成就名映射收尾修复（两源顺序不一致时按 percent 重对齐）
-dashboard/  内部状态面板，**自包含的 Go 模块**（自己的 go.mod / .env / Dockerfile /
-            docker-compose.yml / deploy.sh，仓库根目录不放任何面板相关文件）。
-            只读后端，前端三件套用 //go:embed 打进同一二进制，**没有写接口**
+dashboard/  内部状态面板，Bun 构建前端，Go 用 //go:embed 将 dist/ 打进二进制。
+            后端只读，**没有写接口**。研究原页、图表和报告从只读目录提供。
 data/       全部不入 git。processed/ 存建模快照与面板要读的分析报告
 docs/       commands.md（命令手册，**日常先看这个**）· sources.md（数据源限额速查）
             · plan.md（选题方向，**每人认领一个**）· experiments.md（面板与整体层面的实验记录）
@@ -75,10 +74,10 @@ scripts/    独立验收脚本（playwright 浏览器检查面板与汇报页渲
 用多台机器提高吞吐的做法与前提：
 
 - **没有分工表**：任务不预先分配给机器，所有 worker 对等，各自从共享队列**抢占**。
-  谁快谁多做，机器下线后它没做完的任务立刻被别人抢走
+  每批最多 20 条，谁快谁多做。机器异常下线时，其他运行中的节点可在原租约到期后接手未完成的任务
 - **抢占是原子的**：`worker` 的 claim 用一条
   `UPDATE ... WHERE (appid, source) IN (SELECT ... FOR UPDATE SKIP LOCKED) RETURNING`
-  同时完成「选任务」与「写租约」，所以多台机器共用一个库不会重复抓同一条
+  同时完成「选任务」与「写租约」，所以在租约有效期内，其他节点不会再领到同一条
 - **`SKIP LOCKED` 是不卡的关键**：别人锁着的行直接跳过而不是排队等待——否则机器越多
   排队越长，最后比单机还慢
 - **租约（`claimed_by` / `lease_until`，默认 5 分钟）**：到期即自动可被重新抢占，
@@ -154,9 +153,10 @@ uv run python -m cleaning.rawg_keys disable --key-id 3              # 停用已�
 
 ## 面板部署（2026-10-13 起：Go 单文件 + scratch 镜像）
 
-面板（`dashboard/`）后端是 **Go、只读**，前端三件套用 `//go:embed` 打进同一个二进制。
-**`dashboard/` 是自包含的**：它的 `go.mod`、`.env`、`Dockerfile`、`docker-compose.yml`、
-`deploy.sh` 全在这个目录里，仓库根目录不放任何面板相关文件。
+面板（`dashboard/`）后端是 **Go、只读**。Bun 生成 `dist/index.html` 和带内容哈希的 JS、CSS，
+Go 编译时通过 `//go:embed dist favicon.png` 内嵌界面。`dist/` 会在构建时重建，请改源文件。
+**`dashboard/` 是自包含的**，`package.json`、`bun.lock`、`go.mod`、`.env`、`Dockerfile`、
+`docker-compose.yml` 和 `deploy.sh` 都放在这个目录里，仓库根目录不放任何面板相关文件。
 
 跑在腾讯云那台机器的 Docker 里，公网 `http://82.157.208.173:8600`。部署 = 在本机跑一条命令：
 
@@ -164,9 +164,10 @@ uv run python -m cleaning.rawg_keys disable --key-id 3              # 停用已�
 bash dashboard/deploy.sh
 ```
 
-链路：本机 `go build` 交叉编译 linux/amd64 → 打成 tar → 上传到服务器
-`/opt/achievement-dashboard/` → `docker compose up -d --build` → 服务器本机探活 →
-本机探公网 → 确认写接口是 404。**服务器上不需要仓库、不需要 Git、不需要 Python。**
+部署脚本在本机自动用 Bun 按锁文件安装依赖并构建前端，再用 `go build` 交叉编译 linux/amd64。
+加 `--prepare-only` 可在本机完成校验和打包后退出。正式部署会上传到
+`/opt/achievement-dashboard/`，同步独立持久化的研究内容，执行 `docker compose up -d --build`，
+再从服务器和本机探活并确认写接口返回 404。服务器无需安装 Bun、Go、Git 或 Python。
 
 凭据全在 `dashboard/.env`（**不入 git**），脚本只读同目录这一份，**不读仓库根的 `.env`**。
 `.env` 里两段**各自独立填写、原样使用**，脚本不做任何改写：
@@ -175,13 +176,17 @@ bash dashboard/deploy.sh
 - `POSTGRES_HOST` = 数据库地址，原样传给容器连库。面板与库同机、容器走 host 网络，
   所以填 `127.0.0.1`
 
-本机想预览面板时用环境变量**临时覆盖**（环境变量优先于 `.env`）：
+本机预览先在 `dashboard/` 构建前端，再用环境变量临时覆盖数据库地址（优先于 `.env`）。
 
 ```bash
-cd dashboard && POSTGRES_HOST=82.157.208.173 go run . --port 8601
+cd dashboard
+bun install --frozen-lockfile --ignore-scripts && bun run build
+POSTGRES_HOST=82.157.208.173 go run . --port 8601
 ```
 
-部署脚本只把 `POSTGRES_*` 与推荐服务连接配置 `RECOMMENDATION_HOST/PORT` 抽出来传上去，
+修改前端后重跑 `bun run build`，再重启 `go run` 或重新编译并运行二进制，刷新浏览器即可看到变更。
+
+部署脚本只把 `POSTGRES_*`、推荐服务连接配置 `RECOMMENDATION_HOST/PORT` 与 OSS 下载凭据传上去，
 **SSH 账号密码不出本机**。面板启动时会把实际连的库打进日志（`数据库：host:port/db`），
 一眼能确认 `.env` 填对没有。
 
@@ -236,12 +241,12 @@ scikit-learn、shap、numba、llvmlite、matplotlib、seaborn、plotly 整套科
 
 1. **不跑 `cleaning.db init`**：DDL 只能由一个人手工执行一次，并发的 DDL 会把所有 worker
    堵在锁队列上（见「环境规范」）
-2. **不把部署凭据传上服务器**：传到服务器的 `.env` 只含 `POSTGRES_*`（容器连库用），
-   SSH 账号密码留在本机 `dashboard/.env`；`.dockerignore` 第一段挡的是它进构建上下文
+2. **不把部署凭据传上服务器**。SSH 账号密码留在本机 `dashboard/.env`，仅传递容器运行所需的
+   数据库、推荐连接和 OSS 下载配置。`.dockerignore` 将 `.env` 排除在镜像构建上下文之外
 3. **不在那台机器上起 `worker`**：它只有 2 核，面板和 PostgreSQL 已经在抢资源
 
 `data/processed/analysis-report.json` 是面板 `/api/analysis` 的数据源，**不入 git**，由部署脚本
-随二进制一起上传。⚠️ 它是 2026-10-01 固定快照的历史产物——生成它的 `modeling/` 已于
+按内容摘要独立同步到 `content/`。⚠️ 它是 2026-10-01 固定快照的历史产物——生成它的 `modeling/` 已于
 2026-10-14 删除，**再也不能重新生成**；「游戏探索」入口直接只读查云库，不依赖它。
 Q2 的实验记录迁在 `docs/experiments.md`。
 

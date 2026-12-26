@@ -31,19 +31,19 @@ const exploreReviews = `CASE WHEN s.positive IS NOT NULL AND s.negative IS NOT N
  THEN s.positive::bigint+s.negative ELSE ss.review_count::bigint END`
 
 type exploreGame struct {
-	AppID           int      `json:"appid"`
-	Name            string   `json:"name"`
-	NameZh          *string  `json:"name_zh"`
-	Reviews         *int64   `json:"reviews"`
-	Approval        *float64 `json:"approval"`
-	IsFree          *bool    `json:"is_free"`
-	PriceCents      *int64   `json:"price_cents"`
-	Release         *string  `json:"release_date"`
-	Developers      []string `json:"developers"`
-	AchCount        int64    `json:"ach_count"`
-	HltbMain        *float64 `json:"hltb_main"`
-	HltbExtra       *float64 `json:"hltb_extra"`
-	HltbCompletion  *float64 `json:"hltb_completionist"`
+	AppID          int      `json:"appid"`
+	Name           string   `json:"name"`
+	NameZh         *string  `json:"name_zh"`
+	Reviews        *int64   `json:"reviews"`
+	Approval       *float64 `json:"approval"`
+	IsFree         *bool    `json:"is_free"`
+	PriceCents     *int64   `json:"price_cents"`
+	Release        *string  `json:"release_date"`
+	Developers     []string `json:"developers"`
+	AchCount       int64    `json:"ach_count"`
+	HltbMain       *float64 `json:"hltb_main"`
+	HltbExtra      *float64 `json:"hltb_extra"`
+	HltbCompletion *float64 `json:"hltb_completionist"`
 }
 
 type exploreTag struct {
@@ -135,7 +135,7 @@ func (a *api) handleExplore(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 400, "请输入有效的 AppID")
 			return
 		}
-		a.exploreDetails(w, ctx, id)
+		a.exploreDetails(w, r.WithContext(ctx), id)
 		return
 	}
 	mode := r.URL.Query().Get("mode")
@@ -153,7 +153,7 @@ func (a *api) handleExplore(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"games": games})
+		writeJSON(w, r, map[string]any{"games": games})
 		return
 	}
 	if mode != "popular" && mode != "free" && mode != "achievements" && mode != "random" {
@@ -179,11 +179,12 @@ func (a *api) handleExplore(w http.ResponseWriter, r *http.Request) {
 	} else if mode == "popular" && len(games) > 12 {
 		games = games[:12]
 	}
-	writeJSON(w, 200, map[string]any{"games": games})
+	writeJSON(w, r, map[string]any{"games": games})
 }
 
 // exploreDetails 提供标签、开发商作品与同名成就；映射有疑义时不生成具名故事。
-func (a *api) exploreDetails(w http.ResponseWriter, ctx context.Context, id int) {
+func (a *api) exploreDetails(w http.ResponseWriter, r *http.Request, id int) {
+	ctx := r.Context()
 	games, err := a.exploreGames(ctx, exploreBase+" WHERE g.appid=$1", id)
 	if err != nil {
 		fail(w, err)
@@ -253,5 +254,5 @@ func (a *api) exploreDetails(w http.ResponseWriter, ctx context.Context, id int)
 			return
 		}
 	}
-	writeJSON(w, 200, resp)
+	writeJSON(w, r, resp)
 }

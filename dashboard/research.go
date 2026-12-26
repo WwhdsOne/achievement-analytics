@@ -76,9 +76,6 @@ func recommendationHandler(target string) (http.HandlerFunc, error) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.WriteHeader(resp.StatusCode)
-		_, _ = w.Write(body)
+		sendJSON(w, r, resp.StatusCode, body)
 	}, nil
 }

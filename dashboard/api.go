@@ -11,10 +11,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"sort"
@@ -25,26 +27,26 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ── SQL：逐条对应原 Python 版的查询，只去掉写路径 ────────────────────────────
+// ── 只读查询 ──────────────────────────────────────────────────────
 
 const (
 	sqlStatusCounts = `SELECT status, count(*) FROM fetch_tasks GROUP BY status`
-	sqlTaskTotal    = `SELECT count(*) FROM fetch_tasks`
-	sqlGamesTotal   = `SELECT count(*) FROM games`
 
 	// 逐源进度。显式 9 列，理由见文件头第 3 条
 	sqlSources = `SELECT source, total, ok, empty, skipped, error, exhausted, pending, actionable
 	              FROM ingest_progress WHERE total > 0 ORDER BY source`
 
-	sqlCntAchievements      = `SELECT count(*) FROM achievements`
-	sqlCntAchievementsNamed = `SELECT count(*) FROM achievements WHERE display_name IS NOT NULL`
-	sqlCntGamesWithAch      = `SELECT count(DISTINCT appid) FROM achievements`
-	sqlCntAppdetails        = `SELECT count(*) FROM steam_appdetails`
-	sqlCntSteamspy          = `SELECT count(*) FROM steamspy_games`
-	sqlCntRawg              = `SELECT count(*) FROM rawg_games`
-	sqlCntGameTags          = `SELECT count(*) FROM game_tags`
-	sqlCntGamesWithTags     = `SELECT count(DISTINCT appid) FROM game_tags WHERE source = 'steamspy'`
-	sqlMappingUnresolved    = `SELECT count(*) FROM mapping_issues WHERE NOT resolved`
+	// 同时统计总数和具名数。按 games 主键探测成就索引，不对数百万条成就去重。
+	sqlTableCounts = `SELECT
+	  (SELECT count(*) FROM games),
+	  count(*), count(display_name),
+	  (SELECT count(*) FROM games g WHERE EXISTS (SELECT 1 FROM achievements a WHERE a.appid=g.appid)),
+	  (SELECT count(*) FROM steam_appdetails),
+	  (SELECT count(*) FROM steamspy_games),
+	  (SELECT count(*) FROM rawg_games),
+	  (SELECT count(*) FROM mapping_issues WHERE NOT resolved)
+	  FROM achievements`
+	sqlTagCounts = `SELECT count(*), count(DISTINCT appid) FILTER (WHERE source='steamspy') FROM game_tags`
 
 	sqlVersions = `SELECT version, built_at, note FROM dataset_versions
 	               ORDER BY built_at DESC NULLS LAST LIMIT 5`
@@ -53,11 +55,8 @@ const (
 	sqlGameTasks        = `SELECT source, status, attempts, last_error FROM fetch_tasks WHERE appid = $1`
 	sqlGameAchievements = `SELECT position, api_name, display_name, percent::float8
 	                       FROM achievements WHERE appid = $1 ORDER BY position`
-	sqlGameCntAppdetails = `SELECT count(*) FROM steam_appdetails WHERE appid = $1`
-	sqlGameCntSteamspy   = `SELECT count(*) FROM steamspy_games WHERE appid = $1`
-	sqlGameCntRawg       = `SELECT count(*) FROM rawg_games WHERE appid = $1`
-	sqlGameCntTags       = `SELECT count(*) FROM game_tags WHERE appid = $1`
-	sqlGameLastLog       = `SELECT max(fetched_at) FROM ingest_log WHERE appid = $1`
+	sqlGameSummary = `SELECT (SELECT count(*) FROM game_tags WHERE appid = $1),
+	                         (SELECT max(fetched_at) FROM ingest_log WHERE appid = $1)`
 
 	sqlGameAppdetails = `SELECT type, is_free, price_cents, release_date, developers, publishers,
 	                     valve_genres, valve_categories, recommendations
@@ -235,6 +234,7 @@ type tagsResp struct {
 type api struct {
 	pool       *pgxpool.Pool
 	reportPath string
+	report     frozenFile
 }
 
 // isoTime 输出与 Python `datetime.isoformat()` 一致的字符串：
@@ -262,18 +262,31 @@ func isoTimePtr(t *time.Time) *string {
 	return &s
 }
 
-// writeJSON 统一出口。SetEscapeHTML(false) 是为了和 Python 的输出一致：
-// 默认会把 `&`、`<`、`>` 转成 \u0026 之类，虽然仍是合法 JSON，但没必要。
-func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	enc := json.NewEncoder(w)
+// 保留原始字符，与面板最初的 Python 版响应一致。
+func encodeJSON(payload any) ([]byte, error) {
+	var body bytes.Buffer
+	enc := json.NewEncoder(&body)
 	enc.SetEscapeHTML(false)
-	_ = enc.Encode(payload)
+	err := enc.Encode(payload)
+	return body.Bytes(), err
+}
+
+func writeJSON(w http.ResponseWriter, r *http.Request, payload any) {
+	body, err := encodeJSON(payload)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	sendJSON(w, r, http.StatusOK, body)
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]string{"error": msg})
+	body, _ := encodeJSON(map[string]string{"error": msg})
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
 }
 
 // fail 收口查询错误：记日志 + 回 500 JSON（截断到 300 字符，与 Python 版一致）。
@@ -288,114 +301,67 @@ func fail(w http.ResponseWriter, err error) {
 // ── /api/progress ─────────────────────────────────────────────────────────
 
 func (a *api) handleProgress(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-
-	byStatus := map[string]int64{}
-	rows, err := a.pool.Query(ctx, sqlStatusCounts)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	for rows.Next() {
-		var status string
-		var n int64
-		if err := rows.Scan(&status, &n); err != nil {
-			rows.Close()
-			fail(w, err)
-			return
-		}
-		byStatus[status] = n // 只为存在的状态建键，与 Python 的 dict 推导一致
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		fail(w, err)
-		return
-	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
 
 	resp := progressResp{
-		ByStatus:        byStatus,
+		ByStatus:        map[string]int64{},
 		Sources:         []sourceProgress{},
 		DatasetVersions: []versionRow{},
 	}
-	if err := a.pool.QueryRow(ctx, sqlTaskTotal).Scan(&resp.Total); err != nil {
-		fail(w, err)
-		return
-	}
-	if err := a.pool.QueryRow(ctx, sqlGamesTotal).Scan(&resp.Games); err != nil {
-		fail(w, err)
-		return
-	}
-
-	srcRows, err := a.pool.Query(ctx, sqlSources)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	for srcRows.Next() {
-		var s sourceProgress
-		if err := srcRows.Scan(&s.Source, &s.Total, &s.Ok, &s.Empty, &s.Skipped,
-			&s.Error, &s.Exhausted, &s.Pending, &s.Actionable); err != nil {
-			srcRows.Close()
-			fail(w, err)
-			return
+	var batch pgx.Batch
+	batch.Queue(sqlStatusCounts).Query(func(rows pgx.Rows) error {
+		for rows.Next() {
+			var status string
+			var count int64
+			if err := rows.Scan(&status, &count); err != nil {
+				return err
+			}
+			resp.ByStatus[status] = count
+			resp.Total += count
 		}
-		s.Missing = s.Total - s.Ok
-		resp.Sources = append(resp.Sources, s)
-	}
-	srcRows.Close()
-	if err := srcRows.Err(); err != nil {
-		fail(w, err)
-		return
-	}
-
-	// 落库产物：逐表真实行数
-	counts := []struct {
-		sql string
-		dst *int64
-	}{
-		{sqlCntAchievements, &resp.Tables.Achievements},
-		{sqlCntAchievementsNamed, &resp.Tables.AchievementsNamed},
-		{sqlCntGamesWithAch, &resp.Tables.GamesWithAch},
-		{sqlCntAppdetails, &resp.Tables.SteamAppdetails},
-		{sqlCntSteamspy, &resp.Tables.SteamspyGames},
-		{sqlCntRawg, &resp.Tables.RawgGames},
-		{sqlCntGameTags, &resp.Tables.GameTags},
-		{sqlCntGamesWithTags, &resp.Tables.GamesWithTags},
-		{sqlMappingUnresolved, &resp.MappingUnresolved},
-	}
-	for _, c := range counts {
-		if err := a.pool.QueryRow(ctx, c.sql).Scan(c.dst); err != nil {
-			fail(w, err)
-			return
+		return rows.Err()
+	})
+	batch.Queue(sqlSources).Query(func(rows pgx.Rows) error {
+		for rows.Next() {
+			var s sourceProgress
+			if err := rows.Scan(&s.Source, &s.Total, &s.Ok, &s.Empty, &s.Skipped,
+				&s.Error, &s.Exhausted, &s.Pending, &s.Actionable); err != nil {
+				return err
+			}
+			s.Missing = s.Total - s.Ok
+			resp.Sources = append(resp.Sources, s)
 		}
-	}
-
-	verRows, err := a.pool.Query(ctx, sqlVersions)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	defer verRows.Close()
-	for verRows.Next() {
-		var (
-			v       versionRow
-			builtAt *time.Time
-		)
-		if err := verRows.Scan(&v.Version, &builtAt, &v.Note); err != nil {
-			fail(w, err)
-			return
+		return rows.Err()
+	})
+	t := &resp.Tables
+	batch.Queue(sqlTableCounts).QueryRow(func(row pgx.Row) error {
+		return row.Scan(&resp.Games, &t.Achievements, &t.AchievementsNamed,
+			&t.GamesWithAch, &t.SteamAppdetails, &t.SteamspyGames, &t.RawgGames, &resp.MappingUnresolved)
+	})
+	batch.Queue(sqlTagCounts).QueryRow(func(row pgx.Row) error {
+		return row.Scan(&t.GameTags, &t.GamesWithTags)
+	})
+	batch.Queue(sqlVersions).Query(func(rows pgx.Rows) error {
+		for rows.Next() {
+			var v versionRow
+			var builtAt *time.Time
+			if err := rows.Scan(&v.Version, &builtAt, &v.Note); err != nil {
+				return err
+			}
+			v.BuiltAt = isoTimePtr(builtAt)
+			resp.DatasetVersions = append(resp.DatasetVersions, v)
 		}
-		v.BuiltAt = isoTimePtr(builtAt)
-		resp.DatasetVersions = append(resp.DatasetVersions, v)
-	}
-	if err := verRows.Err(); err != nil {
+		return rows.Err()
+	})
+	if err := a.pool.SendBatch(ctx, &batch).Close(); err != nil {
 		fail(w, err)
 		return
 	}
 
-	resp.Remaining = byStatus["pending"] + byStatus["error"]
-	resp.Finished = byStatus["pending"] == 0
-	writeJSON(w, http.StatusOK, resp)
+	resp.Remaining = resp.ByStatus["pending"] + resp.ByStatus["error"]
+	resp.Finished = resp.ByStatus["pending"] == 0
+	writeJSON(w, r, resp)
 }
 
 // ── /api/game ─────────────────────────────────────────────────────────────
@@ -409,102 +375,70 @@ func (a *api) handleGame(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 
-	var (
-		name   *string
-		nameZh *string
-	)
-	gameErr := a.pool.QueryRow(ctx, sqlGame, appid).Scan(&appid, &name, &nameZh)
-	if gameErr != nil && !errors.Is(gameErr, pgx.ErrNoRows) {
-		fail(w, gameErr)
-		return
-	}
-	hasGame := gameErr == nil
-
-	tasks := []gameTask{}
-	taskBySource := map[string]gameTask{}
-	taskRows, err := a.pool.Query(ctx, sqlGameTasks, appid)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	for taskRows.Next() {
-		var t gameTask
-		if err := taskRows.Scan(&t.Source, &t.Status, &t.Attempts, &t.Error); err != nil {
-			taskRows.Close()
-			fail(w, err)
-			return
+	// 同一游戏的七个只读查询一次发往数据库，复用一条连接。
+	resp := gameResp{AppID: appid, Sources: []gameSource{}, MissingSources: []string{}}
+	var batch pgx.Batch
+	batch.Queue(sqlGame, appid).QueryRow(func(row pgx.Row) error {
+		err := row.Scan(&resp.AppID, &resp.Name, &resp.NameZh)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
 		}
-		tasks = append(tasks, t)
-		taskBySource[t.Source] = t
-	}
-	taskRows.Close()
-	if err := taskRows.Err(); err != nil {
+		resp.InFrame = err == nil
+		return err
+	})
+	batch.Queue(sqlGameTasks, appid).Query(func(rows pgx.Rows) error {
+		tasks, err := pgx.CollectRows(rows, pgx.RowToStructByPos[gameTask])
+		resp.Tasks = tasks
+		return err
+	})
+	batch.Queue(sqlGameAchievements, appid).Query(func(rows pgx.Rows) error {
+		items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[achievementRow])
+		resp.AchievementsList = items
+		return err
+	})
+	batch.Queue(sqlGameAppdetails, appid).QueryRow(func(row pgx.Row) error {
+		value, err := scanAppdetails(row)
+		resp.Appdetails = value
+		return err
+	})
+	batch.Queue(sqlGameSteamspy, appid).QueryRow(func(row pgx.Row) error {
+		value, err := scanSteamspy(row)
+		resp.Steamspy = value
+		return err
+	})
+	batch.Queue(sqlGameRawg, appid).QueryRow(func(row pgx.Row) error {
+		value, err := scanRawg(row)
+		resp.Rawg = value
+		return err
+	})
+	var lastLog *time.Time
+	batch.Queue(sqlGameSummary, appid).QueryRow(func(row pgx.Row) error {
+		return row.Scan(&resp.Counts.Tags, &lastLog)
+	})
+	if err := a.pool.SendBatch(ctx, &batch).Close(); err != nil {
 		fail(w, err)
 		return
 	}
-
-	// 游戏行与任务行都没有才算不在库中——只有任务没有 games 行的情况是正常返回
-	if !hasGame && len(tasks) == 0 {
+	if !resp.InFrame && len(resp.Tasks) == 0 {
 		writeError(w, http.StatusNotFound, fmt.Sprintf("appid=%d 不在库中", appid))
 		return
 	}
-	// Python 版按 source 排序输出，这里用 Go 的排序保证与它逐字一致（不依赖库的排序规则）
-	sort.Slice(tasks, func(i, j int) bool { return tasks[i].Source < tasks[j].Source })
-
-	achievements := []achievementRow{}
-	achRows, err := a.pool.Query(ctx, sqlGameAchievements, appid)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	for achRows.Next() {
-		var ach achievementRow
-		if err := achRows.Scan(&ach.Position, &ach.APIName, &ach.DisplayName, &ach.Percent); err != nil {
-			achRows.Close()
-			fail(w, err)
-			return
-		}
-		achievements = append(achievements, ach)
-	}
-	achRows.Close()
-	if err := achRows.Err(); err != nil {
-		fail(w, err)
-		return
+	sort.Slice(resp.Tasks, func(i, j int) bool { return resp.Tasks[i].Source < resp.Tasks[j].Source })
+	taskBySource := map[string]gameTask{}
+	for _, t := range resp.Tasks {
+		taskBySource[t.Source] = t
 	}
 
-	resp := gameResp{
-		AppID:            appid,
-		Name:             name,
-		NameZh:           nameZh,
-		InFrame:          hasGame,
-		Tasks:            tasks,
-		Sources:          []gameSource{},
-		MissingSources:   []string{},
-		AchievementsList: achievements,
+	// 三张详情表都以 appid 为主键，已有详情即可确定行数。
+	resp.Counts.Achievements = int64(len(resp.AchievementsList))
+	if resp.Appdetails != nil {
+		resp.Counts.Appdetails = 1
 	}
-	// 成就数用列表长度，与 Python 版一致（不是再查一次 count）
-	resp.Counts.Achievements = int64(len(achievements))
-
-	gameCnts := []struct {
-		sql string
-		dst *int64
-	}{
-		{sqlGameCntAppdetails, &resp.Counts.Appdetails},
-		{sqlGameCntSteamspy, &resp.Counts.Steamspy},
-		{sqlGameCntRawg, &resp.Counts.Rawg},
-		{sqlGameCntTags, &resp.Counts.Tags},
+	if resp.Steamspy != nil {
+		resp.Counts.Steamspy = 1
 	}
-	for _, c := range gameCnts {
-		if err := a.pool.QueryRow(ctx, c.sql, appid).Scan(c.dst); err != nil {
-			fail(w, err)
-			return
-		}
-	}
-
-	var lastLog *time.Time
-	if err := a.pool.QueryRow(ctx, sqlGameLastLog, appid).Scan(&lastLog); err != nil {
-		fail(w, err)
-		return
+	if resp.Rawg != nil {
+		resp.Counts.Rawg = 1
 	}
 	resp.LastFetchedAt = isoTimePtr(lastLog)
 
@@ -544,31 +478,15 @@ func (a *api) handleGame(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	resp.Appdetails, err = a.gameAppdetails(ctx, appid)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	resp.Steamspy, err = a.gameSteamspy(ctx, appid)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	resp.Rawg, err = a.gameRawg(ctx, appid)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-
-	writeJSON(w, http.StatusOK, resp)
+	writeJSON(w, r, resp)
 }
 
-func (a *api) gameAppdetails(ctx context.Context, appid int) (*appdetailsRow, error) {
+func scanAppdetails(src pgx.Row) (*appdetailsRow, error) {
 	var (
 		row         appdetailsRow
 		releaseDate *time.Time
 	)
-	err := a.pool.QueryRow(ctx, sqlGameAppdetails, appid).Scan(
+	err := src.Scan(
 		&row.Type, &row.IsFree, &row.PriceCents, &releaseDate,
 		&row.Developers, &row.Publishers, &row.ValveGenres, &row.ValveCategories,
 		&row.Recommendations,
@@ -586,9 +504,9 @@ func (a *api) gameAppdetails(ctx context.Context, appid int) (*appdetailsRow, er
 	return &row, nil
 }
 
-func (a *api) gameSteamspy(ctx context.Context, appid int) (*steamspyRow, error) {
+func scanSteamspy(src pgx.Row) (*steamspyRow, error) {
 	var row steamspyRow
-	err := a.pool.QueryRow(ctx, sqlGameSteamspy, appid).Scan(
+	err := src.Scan(
 		&row.Owners, &row.CCU, &row.Positive, &row.Negative,
 		&row.AverageForever, &row.MedianForever,
 	)
@@ -601,9 +519,9 @@ func (a *api) gameSteamspy(ctx context.Context, appid int) (*steamspyRow, error)
 	return &row, nil
 }
 
-func (a *api) gameRawg(ctx context.Context, appid int) (*rawgRow, error) {
+func scanRawg(src pgx.Row) (*rawgRow, error) {
 	var row rawgRow
-	err := a.pool.QueryRow(ctx, sqlGameRawg, appid).Scan(
+	err := src.Scan(
 		&row.Metacritic, &row.Rating, &row.RatingsCount, &row.Genres, &row.Playtime,
 		&row.AddedCount, &row.StatusYet, &row.StatusOwned, &row.StatusBeaten,
 		&row.StatusToplay, &row.StatusDropped, &row.StatusPlaying,
@@ -645,7 +563,7 @@ func (a *api) handleGenres(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, resp)
+	writeJSON(w, r, resp)
 }
 
 func (a *api) handleTags(w http.ResponseWriter, r *http.Request) {
@@ -674,7 +592,7 @@ func (a *api) handleTags(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, resp)
+	writeJSON(w, r, resp)
 }
 
 // ── /api/analysis ─────────────────────────────────────────────────────────
@@ -698,17 +616,37 @@ type analysisResp struct {
 }
 
 func (a *api) handleAnalysis(w http.ResponseWriter, r *http.Request) {
-	raw, err := os.ReadFile(a.reportPath)
+	file, err := os.Open(a.reportPath)
 	if err != nil {
 		// 报告是派生数据、不入 git，所以缺文件是**预期内**的情况，给前端一句能显示的说明
 		writeError(w, http.StatusServiceUnavailable,
 			"展示数据尚未生成，请按命令手册生成数据故事后重试。")
 		return
 	}
-	var f reportFile
-	if err := json.Unmarshal(raw, &f); err != nil {
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
 		fail(w, err)
 		return
+	}
+	serve, err := a.report.load(file, info, analysisContent)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-cache")
+	serve(w, r)
+}
+
+func analysisContent(src io.Reader, modified time.Time) (http.HandlerFunc, error) {
+	raw, err := io.ReadAll(src)
+	if err != nil {
+		return nil, err
+	}
+	var f reportFile
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return nil, err
 	}
 
 	// generated_at 优先取 stories_generated_at（每次刷新故事都会更新它），
@@ -731,9 +669,13 @@ func (a *api) handleAnalysis(w http.ResponseWriter, r *http.Request) {
 		stories = json.RawMessage("null")
 	}
 
-	writeJSON(w, http.StatusOK, analysisResp{
+	body, err := encodeJSON(analysisResp{
 		Metadata:    metadata,
 		Stories:     stories,
 		GeneratedAt: generatedAt,
 	})
+	if err != nil {
+		return nil, err
+	}
+	return content(body, false, modified), nil
 }

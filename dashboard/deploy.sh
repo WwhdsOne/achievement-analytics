@@ -5,7 +5,7 @@
 #   bash dashboard/deploy.sh --prepare-only  # 只编译打包，不读凭据、不连接服务器
 #
 # 做四件事：
-#   1. 交叉编译 linux/amd64 静态二进制（面板不需要 CGO）
+#   1. Bun 构建前端，再交叉编译 linux/amd64 静态二进制（面板不需要 CGO）
 #   2. 抽出数据库、推荐连接与 OSS 下载凭据，值原样照搬
 #   3. 代码单独打包；冻结内容校验服务器实际 SHA256，仅传缺失/变化的文件
 #   4. 远端 `docker compose up -d --build` → 远端探活 → 本机探公网 → 确认写接口不存在
@@ -99,6 +99,7 @@ remote_put() {  # $1 = 本地文件，$2 = 远端目录（只传单个文件：E
 
 # ── 0. 前置检查 ──────────────────────────────────────────────────────────
 echo "==> 0/4 前置检查"
+command -v bun >/dev/null    || { echo "    ✗ 请先安装 Bun"; exit 1; }
 command -v go >/dev/null     || { echo "    ✗ 本机没有 go"; exit 1; }
 command -v python3 >/dev/null || { echo "    ✗ 本机没有 python3（仅本机内容打包用）"; exit 1; }
 if [ "$PREPARE_ONLY" = 0 ]; then
@@ -116,6 +117,9 @@ python3 ../scripts/sync_lyx_bundle.py --check
 python3 ../scripts/sync_yjh_trend.py --check
 python3 ../scripts/dashboard_content.py prepare
 
+bun install --frozen-lockfile --ignore-scripts
+bun run build
+
 # ── 1. 交叉编译 ─────────────────────────────────────────────────────────
 echo "==> 1/4 交叉编译 linux/amd64 静态二进制"
 mkdir -p build
@@ -127,6 +131,8 @@ printf '    %s\n' "$(ls -lh "$BINARY" | awk '{print $5}')"
 echo "==> 2/4 抽出容器连库配置（原样，不改写）"
 if [ "$PREPARE_ONLY" = 0 ]; then
 umask 077
+# 正式包含运行配置，传输结束或中断后移除临时副本。
+trap 'rm -f "$CONTAINER_ENV" "$STAGE/.env" "$ARCHIVE"' EXIT
 {
   echo "# 由 dashboard/deploy.sh 从本机 dashboard/.env 抽出，**不要手改**。"
   echo "# 只含数据库、推荐连接与 OSS 下载凭据。"
@@ -153,6 +159,7 @@ cp build/content-plan/manifest.tsv "$STAGE/content-manifest.tsv"
 cp ../scripts/dashboard_content.sh "$STAGE/content-sync.sh"
 # COPYFILE_DISABLE=1：macOS 的 tar 默认会给带扩展属性的文件附带 ._* 的 AppleDouble
 # 文件，传到服务器上就是一堆垃圾（实测会在部署目录里多出 ._achievement-dashboard）
+rm -f "$ARCHIVE"
 COPYFILE_DISABLE=1 tar -czf "$ARCHIVE" -C "$STAGE" .
 
 if [ "$PREPARE_ONLY" = 1 ]; then

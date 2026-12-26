@@ -81,7 +81,14 @@ def main() -> None:
                         "src", "/assets/research/lyx/WEB/index.html"
                     )
                 else:
-                    expect(page.locator(".research-empty")).to_be_visible()
+                    expect(page.locator("#repPair")).to_contain_text("Transport Fever 2")
+                    expect(page.locator(".rep-delta")).to_contain_text("32.67")
+                    page.get_by_role("button", name="同系列续作").click()
+                    expect(page.locator("#repPair")).to_contain_text("Cities: Skylines II")
+                    expect(page.locator(".rep-delta")).to_contain_text("40.33")
+                    expect(page.locator("#repModels strong")).to_have_text(
+                        ["8.526", "8.645"]
+                    )
                 expect(
                     page.locator("#researchNav a[aria-current=page]")
                 ).to_have_attribute("href", "#research/" + topic)

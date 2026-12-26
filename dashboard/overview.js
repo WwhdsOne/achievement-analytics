@@ -1,3 +1,4 @@
+import { escapeHtml } from './core.js';
 /* 当前库的描述性总览；数值来自只读API，所有比例标明自己的统计分母。 */
 (() => {
   'use strict';
@@ -72,10 +73,18 @@
         if (!response.ok) throw new Error(response.status === 429 ? '查询有点频繁，请稍后再试。' : '暂时无法读取总览数据。');
         const data = await response.json();
         render(data);
+        const c = data.counts;
+        document.querySelectorAll('[data-count]').forEach(node => {
+          node.textContent = num(c[node.dataset.count]);
+        });
+        const time = new Date(data.generated_at).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'});
+        el('captureTime').textContent = time + ' 汇总 · 单位为条';
         loadedAt = Date.now();
       } catch (error) {
         el('overviewContent').innerHTML = `<p class="overview-loading">${esc(error.message)} <button class="text-button" id="overviewRetry">重试</button></p>`;
         el('overviewRetry').onclick = open;
+        el('captureTime').innerHTML = '<button class="text-button">汇总失败，重试</button>';
+        el('captureTime').firstChild.onclick = open;
       } finally { request = null; }
     })();
     return request;
