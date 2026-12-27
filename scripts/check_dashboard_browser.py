@@ -36,6 +36,7 @@ def check_overflow(page: Page) -> None:
 
 def check_home(page: Page, url: str) -> None:
     """复用首页本次总览响应，核对采集规模、标签口径和窄屏布局。"""
+    page.emulate_media(color_scheme="dark")
     with page.expect_response("**/api/overview") as pending:
         page.goto(url + "/#explore", wait_until="networkidle")
     response = pending.value
@@ -44,6 +45,19 @@ def check_home(page: Page, url: str) -> None:
     launch = page.get_by_role("button", name="进入驾驶舱")
     expect(launch).to_be_in_viewport(ratio=1)
     expect(page.locator("#arcadeBtn")).to_contain_text("星舰突击")
+    toggle = page.get_by_role("switch", name="夜间模式")
+    root = page.locator("html")
+    expect(root).to_have_attribute("data-theme", "light")
+    expect(toggle).to_have_attribute("aria-checked", "false")
+    toggle.click()
+    expect(root).to_have_attribute("data-theme", "dark")
+    check_overflow(page)
+    page.reload(wait_until="networkidle")
+    expect(root).to_have_attribute("data-theme", "dark")
+    expect(toggle).to_have_attribute("aria-checked", "true")
+    toggle.press("Space")
+    expect(root).to_have_attribute("data-theme", "light")
+    expect(launch).to_be_in_viewport(ratio=1)
 
     def check_numbers(section: str, *fields: str) -> None:
         for field in fields:

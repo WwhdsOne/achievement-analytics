@@ -5,6 +5,7 @@
 @import "./trends.css";
 @import "./retention.css";
 @import "./harvest.css";
+@import "./daylight.css";
 
 :root {
   --INK:#f3f6ff; --PAPER:#10192c; --L1:#e0eaff; --L2:#c0cfe9; --L3:#a2b2d0;
@@ -42,6 +43,17 @@ input,select { font:inherit; }
 .mast a,.stats a { color:inherit; text-decoration:none; }
 .brand { display:flex; align-items:center; gap:10px; font-size:21px; font-weight:750; letter-spacing:.045em; }
 .brand svg { width:37px; height:37px; filter:drop-shadow(0 0 9px #538cff4d); }
+.mast-tools { display:flex; gap:14px; align-items:center; }
+#themeToggle {
+  position:relative; height:42px; padding:0 6px; gap:4px; border-radius:24px;
+  background:var(--PAPER); color:var(--L3); border:1px solid var(--GRID); box-shadow:inset 0 1px 4px #0001;
+}
+#themeToggle svg { position:relative; width:30px; height:30px; padding:6px; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; fill:none; }
+#themeToggle:before {
+  position:absolute; content:""; width:30px; height:30px; left:6px; border-radius:50%;
+  background:#35558e; box-shadow:0 2px 5px #081d4d33; translate:34px; transition:translate .22s ease-out;
+}
+[data-theme=dark] #themeToggle svg:last-child { color:#fff; }
 .tabs { display:flex; align-self:stretch; gap:clamp(18px,3.2vw,52px); }
 .mast .tab { display:grid; place-items:center; position:relative; font-size:15px; color:var(--L3); font-weight:550; }
 .tab:hover,.mast .tab.active,.quick button:hover,.stats a:hover { color:#fff; }
@@ -97,10 +109,10 @@ html { overflow-x:clip; }
   margin:0 calc((100% - 100vw)/2); min-height:clamp(430px,35vw,655px);
   padding:44px var(--gutter); overflow:hidden; background:#040c19;
 }
-.flight-art { z-index:-3; position:absolute; inset:0; object-fit:cover; width:100%; height:100%; object-position:57% 52%; }
+.flight-art { z-index:-3; position:absolute; inset:0; background-size:cover; background-position:57% 52%; }
 .sortie:after {
   content:""; z-index:-1; position:absolute; inset:0;
-  background:linear-gradient(90deg,#030818db,transparent 52%),linear-gradient(transparent 78%,var(--bg));
+  background:linear-gradient(90deg,var(--coverShade,#030818db),transparent 52%),linear-gradient(transparent 78%,var(--bg));
 }
 .mission-type { display:flex; gap:11px; align-items:center; font:700 12px/1.4 ui-monospace,monospace; letter-spacing:.15em; color:#91eaff; }
 .mission-type i { width:7px; height:7px; background:#84f7ff; box-shadow:0 0 12px #36ddff; transform:rotate(45deg); }
@@ -112,10 +124,21 @@ html { overflow-x:clip; }
   position:relative; margin-top:35px; gap:13px; padding:17px 28px; min-width:247px;
   color:#231406; background:linear-gradient(112deg,#ffdb78 0,#ffb032 55%,#ff8226);
   font-size:21px; font-weight:850; letter-spacing:.05em;
-  border-radius:6px; box-shadow:0 0 36px #ff870940, inset 0 1px 0 #fff3b3;
+  border-radius:8px; box-shadow:0 5px 0 #994108,0 10px 22px #ff730638,0 0 36px #ff870940,inset 0 2px 0 #fff3b3;
   transition:transform .18s; overflow:hidden;
 }
-#launchGame:hover { transform:translateY(-2px); }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  #launchGame:hover { transform:perspective(520px) translateY(-3px) rotateX(5deg); }
+  #launchGame svg:last-child { transition:translate .16s ease-out; }
+  #launchGame:hover svg:last-child { translate:4px; }
+}
+#launchGame:active { box-shadow:0 1px 0 #994108,0 0 40px #ff942482,inset 0 3px 9px #aa4c1466; }
+.mast .arcade-trigger,.discovery-actions button,#exploreSearchBtn,.harvest-stage button {
+  box-shadow:0 3px 0 #040818,inset 0 1px 0 #e3f4ff3b,inset 0 -2px 3px #030d2544;
+}
+:is(.discovery-actions,.mast,.harvest-stage) button:active:not(:disabled),#exploreSearchBtn:active {
+  box-shadow:0 0 15px #45cafd59,inset 0 3px 6px #02091f7a;
+}
 #launchGame svg { width:23px; height:23px; stroke-width:2.4; }
 #launchGame svg:first-child { fill:currentColor; stroke-width:1.1; }
 #launchGame svg:last-child { margin-left:10px; }
@@ -222,12 +245,21 @@ html:has(#achievement-arcade[open]) { overflow:hidden; }
 #gameDetailMount .ach-head { flex-wrap:wrap; }
 #viewResearch .rec-search input { font-size:16px; }
 @media (max-width:1120px) {
+  .mast-tools { gap:9px; }
+  .mast { gap:12px; }
+  .tabs { gap:clamp(14px,2.1vw,23px); }
   .game-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
   .stats a { padding:0 4%; gap:5px 8px; }
   .stats svg { width:23px; height:23px; }
   .intro { gap:20px; }
   .discovery-tools { gap:16px; }
   .discovery-actions button,.discovery-tabs button { padding:9px 10px; }
+}
+@media (min-width:781px) and (max-width:865px), (max-width:414px) {
+  #themeToggle { border-radius:50%; width:40px; height:40px; padding:0; }
+  #themeToggle:before { display:none; }
+  [data-theme=light] #themeToggle svg:first-child,[data-theme=dark] #themeToggle svg:last-child { display:none; }
+  #themeToggle svg { padding:5px; color:var(--accent); }
 }
 @media (max-width:960px) {
   :root { --gutter:4vw; --nav:64px; }
@@ -273,8 +305,8 @@ html:has(#achievement-arcade[open]) { overflow:hidden; }
 }
 @media (max-width:680px) {
   .sortie { padding:0 12px 24px; min-height:clamp(446px,113vw,550px); align-items:flex-end; justify-content:center; text-align:center; }
-  .flight-art { object-position:70% 42%; height:68%; }
-  .sortie:after { background:linear-gradient(transparent 27%,#070b1817 36%,#070b18ed 61%,var(--bg) 88%); }
+  .flight-art { background-position:70% 42%; height:68%; }
+  .sortie:after { background:linear-gradient(transparent 27%,var(--coverHaze,#070b1817) 36%,var(--coverFloor,#070b18ed) 61%,var(--bg) 68%); }
   .mission-type { justify-content:center; }
   .mission h1 { margin:9px 0 5px; font-size:clamp(46px,13vw,64px); }
   .mission p { font-size:15px; }
@@ -318,6 +350,11 @@ html:has(#achievement-arcade[open]) { overflow:hidden; }
   .row .counts { grid-column:1/-1; text-align:left; }
   .section-heading { flex-wrap:wrap; gap:8px; }
 }
+@media (max-width:360px) {
+  .mast .arcade-trigger small { display:none; }
+  .mast .arcade-trigger { padding:7px 8px; gap:5px; }
+  .mast-tools { gap:7px; }
+}
 @media (max-width:400px) {
   .stats a { padding-left:2.5%; gap:4px; }
   .stats span { font-size:10px; }
@@ -331,8 +368,8 @@ html:has(#achievement-arcade[open]) { overflow:hidden; }
     min-height:clamp(218px,calc(100svh - var(--nav)),350px); padding:14px var(--gutter);
     align-items:center; justify-content:flex-start; text-align:left;
   }
-  .flight-art { height:100%; object-position:57% 52%; }
-  .sortie:after { background:linear-gradient(90deg,#030818f0,transparent 57%),linear-gradient(transparent 83%,var(--bg)); }
+  .flight-art { height:100%; background-position:57% 52%; }
+  .sortie:after { background:linear-gradient(90deg,var(--coverShade,#030818f0),transparent 57%),linear-gradient(transparent 83%,var(--bg)); }
   .mission-type { font-size:10px; justify-content:flex-start; }
   .mission h1 { font-size:clamp(34px,6.8vw,58px); margin:10px 0 4px; }
   .mission p { font-size:14px; }

@@ -49,11 +49,6 @@ function switchView(v) {
   if (v !== 'analysis' && location.hash !== '#' + v) location.hash = v;
 }
 
-function randomColor() {
-  const palette = ['#73dcff', '#a4a6ff', '#d9b4ff', '#8ef1df', '#ffcd87', '#d0e3ff'];
-  return palette[Math.floor(Math.random() * palette.length)];
-}
-
 function cloudNote(boxId, msg) {
   const box = $(boxId);
   let n = box.querySelector('.empty-note');
@@ -68,6 +63,7 @@ function cloudNote(boxId, msg) {
 /** 通用词云绘制。items = [{text, weight, tip}]，weight 需已做 sqrt（面积 ∝ 数量） */
 function drawWordCloud({ canvasId, boxId, tipId, items }) {
   const box = $(boxId), canvas = $(canvasId), tip = $(tipId);
+  tip.style.display = 'none';
   const note = box.querySelector('.empty-note');
   if (note) note.remove();
   if (typeof WordCloud !== 'function') {
@@ -87,6 +83,10 @@ function drawWordCloud({ canvasId, boxId, tipId, items }) {
   const maxW = Math.max(...items.map(i => i.weight));
   const byText = new Map(items.map(i => [i.text, i.tip]));
 
+  const palette = document.documentElement.dataset.theme === 'light'
+    ? ['#085cac', '#423bad', '#85459b', '#007165', '#984603', '#244770']
+    : ['#73dcff', '#a4a6ff', '#d9b4ff', '#8ef1df', '#ffcd87', '#d0e3ff'];
+  let index = 0;
   WordCloud(canvas, {
     list: items.map(i => [i.text, i.weight]),
     // weightFactor 把最大词放大到 ~64 CSS px；minSize 保底让长尾词不被静默丢弃
@@ -95,7 +95,7 @@ function drawWordCloud({ canvasId, boxId, tipId, items }) {
     gridSize: 6 * dpr,
     fontFamily: 'Inter, sans-serif',
     fontWeight: 700,
-    color: () => randomColor(),
+    color: () => palette[index++ % palette.length],
     backgroundColor: 'rgba(240, 239, 235, 0)',   // 透出卡片纸灰底
     shuffle: false,                               // 布局确定：大词居中向外螺旋
     rotateRatio: 0,                               // 全部水平，可读性优先
@@ -112,20 +112,27 @@ function drawWordCloud({ canvasId, boxId, tipId, items }) {
 }
 
 /* SteamSpy 玩家标签词云 */
+let tagItems;
+
+/** 用最近一次成功读取的标签重绘可见词云，切换主题不再请求接口。 */
+export function redrawTags() {
+  if (tagItems && !$('viewCloud').classList.contains('hidden')) {
+    drawWordCloud({canvasId:'tagCanvas', boxId:'tagCloud', tipId:'tagTip', items:tagItems});
+  }
+}
+
 async function loadTags() {
   const response = await fetch('/api/tags');
   if (!response.ok) throw new Error('标签读取失败');
   const d = await response.json();
   $('tagGames').textContent = fmt(d.games_with_tags);
   const total = d.games_with_tags || 0;
-  drawWordCloud({
-    canvasId: 'tagCanvas', boxId: 'tagCloud', tipId: 'tagTip',
-    items: (d.tags || []).map(t => ({
-      text: t.tag,
-      weight: Math.sqrt(t.games),
-      tip: `${fmt(t.games)} 款 · ${fmt(t.votes)} 票 · 占已抓 ${total ? (t.games / total * 100).toFixed(1) : 0}%`,
-    })),
-  });
+  tagItems = (d.tags || []).map(t => ({
+    text: t.tag,
+    weight: Math.sqrt(t.games),
+    tip: `${fmt(t.games)} 款 · ${fmt(t.votes)} 票 · 占已抓 ${total ? (t.games / total * 100).toFixed(1) : 0}%`,
+  }));
+  redrawTags();
 }
 
 /* ── 队列总览（失败自动重试：库抖动/重启时不至于永远停在「–」）── */

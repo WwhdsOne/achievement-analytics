@@ -59,7 +59,7 @@ function turret() {
 }
 
 /** Build the orbital battlefield. Distance is in metres, velocity in metres per second. */
-export function createBattle(renderer, earthURL, onSkyReady, sound = () => {}) {
+export function createBattle(renderer, earthURL, onSkyReady, onCue = () => {}) {
   const scene = new Scene(), camera = new PerspectiveCamera(61,1,.5,60000);
   const sky = createSky(scene,earthURL,onSkyReady);
   const sun=new DirectionalLight(0xfff4ea,2.25), edge=new DirectionalLight(0x739aff,2.25);
@@ -239,7 +239,7 @@ export function createBattle(renderer, earthURL, onSkyReady, sound = () => {}) {
     const side=b.ammo%2===0?1:-1;
     const port=V(side*3,-1.7,-2.2).applyQuaternion(camera.quaternion).add(position);
     fire('missile',port,V(side*.24,-.16,-1).applyQuaternion(camera.quaternion),385,7.5,b.selected);
-    sound('missile');
+    onCue('missile');
     message('导弹发射',.48);
   }
   function fly(dt,input) {
@@ -252,7 +252,7 @@ export function createBattle(renderer, earthURL, onSkyReady, sound = () => {}) {
       heading.rotateTowards(steering,dt*2.45);
       const aligned=goal.dot(player.dir)>.96 && position.distanceTo(b.selected.pos)<range;
       lockedTime=aligned?Math.min(.6,lockedTime+dt):0;
-      if(lockedTime===.6&&b.lockTime<1)sound('lock');
+      if(lockedTime===.6&&b.lockTime<1)onCue('lock');
       b.lockTime=lockedTime/.6;
     }
     heading.multiply(steering.setFromAxisAngle(yawAxis,-input.x*dt*1.65));
@@ -322,7 +322,7 @@ export function createBattle(renderer, earthURL, onSkyReady, sound = () => {}) {
   function damage(value){
     if(time-lastHit<.5)return;
     lastHit=time;
-    sound('shield');
+    onCue('shield');
     b.damage=.5;shake=.034;player.hp=Math.max(0,player.hp-value);
   }
   function cannon(){
@@ -339,7 +339,7 @@ export function createBattle(renderer, earthURL, onSkyReady, sound = () => {}) {
       fire('gun',port,diff.subVectors(aim,port),bulletSpeed,1.45);
     }
     gunDelay=.112;
-    sound('gun',1+b.heat*.001);
+    onCue('gun',1+b.heat*.001);
     b.muzzle=.09;
     b.heat=clamp(b.heat+6.2,0,100);
     if(b.heat>=100)b.overheat=true;
@@ -399,7 +399,7 @@ export function createBattle(renderer, earthURL, onSkyReady, sound = () => {}) {
     b.remaining--;
     if(target.type==='turret')b.towers++;
     else b.kills++;
-    sound('blast',target.type==='turret'?.78:1);
+    onCue('blast',target.type==='turret'?.78:1);
     explode(target.pos,target.radius/8);
     message(target.name+'  +'+target.reward,.85);
     if(b.selected===target)focus(null);

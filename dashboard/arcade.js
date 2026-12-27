@@ -12,6 +12,7 @@ const style = `
   #space { cursor:crosshair; }
   .chrome { position:absolute; display:flex; gap:8px; top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right)); }
   button { min-width:44px; min-height:44px; padding:0 12px; display:inline-flex; align-items:center; justify-content:center; gap:8px; font:inherit; color:#defbff; background:#041121c9; border:1px solid #91dfff91; border-radius:8px; cursor:pointer; touch-action:none; }
+  button { box-shadow:0 3px 0 #030813b8,inset 0 1px 0 #fff4; }
   button:hover,button:focus-visible { background:#193556; }
   button:active,button.active { background:#0c577c; box-shadow:0 0 26px #45ceff68; }
   button:focus-visible { outline:2px solid white; outline-offset:3px; }
@@ -24,7 +25,7 @@ const style = `
   h1 { margin:8px 0 6px; font:950 clamp(40px,5vw,85px)/1.14 system-ui,sans-serif; transform:skewX(-8deg); letter-spacing:.04em; text-shadow:0 4px 0 #12618b,0 0 35px #139ffc77; }
   #details { margin-top:14px; color:#dffaff; line-height:1.7; font-weight:550; font-size:clamp(14px,1.3vw,20px); }
   .actions { position:absolute; bottom:28%; display:flex; gap:12px; pointer-events:auto; }
-  #play { border:0; background:linear-gradient(105deg,#b1ffff,#53edff); font-size:18px; font-weight:800; color:#031428; letter-spacing:.08em; min-width:178px; height:54px; box-shadow:0 2px 24px #00c5ff52; }
+  #play { border:0; background:linear-gradient(105deg,#b1ffff,#53edff); font-size:18px; font-weight:800; color:#031428; letter-spacing:.08em; min-width:178px; height:54px; box-shadow:0 4px 0 #0087ac,0 5px 24px #00c5ff70,inset 0 2px 0 #fff9; }
   #play:hover { filter:brightness(1.14); }
   .keys { position:absolute; left:12%; bottom:calc(28% + 70px); max-width:73%; color:#e3f4ff; text-shadow:0 1px 4px #000; display:flex; flex-wrap:wrap; gap:8px 18px; }
   .keys span { white-space:nowrap; }
@@ -40,7 +41,12 @@ const style = `
   .stick { left:7%; bottom:21%; width:clamp(85px,23vw,135px); aspect-ratio:1; border:1px solid #7fe6ff91; background:radial-gradient(#05577e55 40%,#00132591 42%); border-radius:50%; }
   #lever { position:absolute; inset:28%; border-radius:50%; background:#a6eeff99; border:2px solid #97f7ff; box-shadow:0 0 18px #14bfff4a; }
   #fire { bottom:20%;right:6%;width:79px;height:79px;background:#9b2b17b0;color:#fff4d4;border:2px solid #ffb274;font-size:17px; }
-  #fire.active { background:#ef6927; }
+  #fire.active { background:#ef6927; box-shadow:0 0 26px #ff9b36bd,inset 0 4px 12px #8b1c08; }
+  #fire.cooling { background:#2b1e23ce; border-color:#ff9059; color:#ffd9ad; box-shadow:inset 0 0 16px #ff772477; }
+  @media (prefers-reduced-motion:no-preference) {
+    #boost.active { animation:thrust .5s ease-in-out infinite alternate; }
+    @keyframes thrust { to { box-shadow:0 0 32px #69ecffbb,inset 0 0 14px #77fbff9e; } }
+  }
   #missile { bottom:calc(20% + 88px);right:6%;background:#532512ba;border-color:#ffa858;color:#ffdc87; }
   #lock { right:calc(6% + 90px);bottom:21%; }
   #boost { left:8%; bottom:calc(21% + clamp(85px,23vw,135px) + 10px); }
@@ -126,7 +132,7 @@ export function open(earthURL,soundURL) {
     </div>`;
   const $=selector=>root.querySelector(selector);
   const sound=flightAudio(soundURL,$('#audio'));
-  const space=$('#space'),play=$('#play');
+  const space=$('#space'),play=$('#play'),fire=$('#fire');
   dialog.appendChild(host);
   document.body.appendChild(dialog);
   const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
@@ -177,7 +183,12 @@ export function open(earthURL,soundURL) {
     hud=createHUD($('#glass'));
     battle=createBattle(renderer,earthURL,()=>{
       if(dialog.open&&mode!=='error'&&mode!=='play')paint();
-    },sound.play);
+    },(cue,rate)=>{
+      sound.play(cue,rate);
+      if(touch&&!reduced&&cue==='gun'){
+        fire.animate([{translate:'0 4px'},{translate:'0 -1px'},{translate:'0 0'}],{duration:105,easing:'ease-out'});
+      }
+    });
   } catch(e){console.error(e);error();return;}
   on(space,'webglcontextlost',error);
   function resize(){
@@ -213,6 +224,10 @@ export function open(earthURL,soundURL) {
     else if(mode!=='error')start();
   }
   function paint(){
+    if(touch&&fire.classList.contains('cooling')!==battle.overheat){
+      fire.classList.toggle('cooling',battle.overheat);
+      fire.textContent=battle.overheat?'冷却':'机炮';
+    }
     sound.speed(battle.speed);
     battle.render(age);
     hud.draw(battle,mode);

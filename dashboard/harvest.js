@@ -5,18 +5,17 @@ export function showHarvest(icon) {
   const toggle=document.getElementById('flowToggle');
   const caption=document.getElementById('harvestStep');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const colors=['#5eeeff','#ad9aff','#65f8c3'];
-  const rows=colors.map((color,i)=>{
+  const rows=['A','B','C'].map((node,i)=>{
     const y=43+83*i, port=95+22*i;
     const link=`M114 ${port} C169 ${port} 155 ${y} 219 ${y} M341 ${y} C405 ${y} 391 ${port} 446 ${port}`;
-    return `<g style="color:${color}">
+    return `<g class="worker-${node}">
       <path d="${link}" fill="none" stroke="currentColor" stroke-width="5" opacity=".13"/>
       <path class="wire" d="${link}" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".76"/>
       <g transform="translate(280 ${y})">
-        <path d="M-63 -15 -51 -27H51L63 -15V15L51 27H-51L-63 15Z" fill="#07172d" stroke="currentColor" stroke-width="1.6"/>
+        <path class="worker-shell" d="M-63 -15 -51 -27H51L63 -15V15L51 27H-51L-63 15Z" stroke="currentColor" stroke-width="1.6"/>
         <path d="M-56 -11 -46 -21H-12V21H-46L-56 11Z" fill="currentColor" opacity=".17"/>
         <path d="M-42 -27h21m42 54h21" stroke="currentColor" stroke-width="3"/>
-        <text x="-33" y="8" font-family="monospace" font-size="25" fill="currentColor">${'ABC'[i]}</text>
+        <text x="-33" y="8" font-family="monospace" font-size="25" fill="currentColor">${node}</text>
         <text class="batch" x="20" y="7">#0${i+1}</text>
         <circle class="trail" cx="-63" r="3" fill="currentColor"/>
         <circle cx="63" r="3" fill="currentColor"/>
@@ -40,13 +39,13 @@ export function showHarvest(icon) {
   <g text-anchor="middle">
     ${rows.join('')}
     <g transform="translate(70 98)">
-      <ellipse cy="42" rx="59" ry="32" stroke="#71b8ff" fill="none" opacity=".3"/>
+      <ellipse class="queue-orbit" cy="42" rx="59" ry="32" stroke="#71b8ff" fill="none" opacity=".3"/>
       <use href="#taskPlate" y="39"/><use href="#taskPlate" y="20"/><use href="#taskPlate"/>
       <path d="m-15 -5 20 10m-26 -6 20 10m-8 -18 20 10" stroke="#d2f5ff" stroke-width="3"/>
       <text y="103">共享队列</text>
     </g>
     <g transform="translate(490 92)">
-      <ellipse cy="48" rx="59" ry="32" stroke="#66ffdf" fill="none" opacity=".3"/>
+      <ellipse class="storage-orbit" cy="48" rx="59" ry="32" stroke="#66ffdf" fill="none" opacity=".3"/>
       <use href="#dataDisk" y="42"/><use href="#dataDisk" y="21"/><use href="#dataDisk"/>
       <ellipse rx="30" ry="10" fill="#236880" stroke="#4e9bb8"/>
       <path d="m-10 0 7 5 14-10" stroke="#89ffe3" stroke-width="3" fill="none"/>

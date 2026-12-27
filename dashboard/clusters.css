@@ -24,7 +24,14 @@
 .cluster-share-row > strong, .cluster-count { text-align: right; font-variant-numeric: tabular-nums; }
 .cluster-count { color: var(--L3); font-size: 11px; }
 .cluster-share-track { display: block; height: 12px; background: var(--GRID); border-radius: 2px; overflow: hidden; }
-.cluster-share-track > span { display: block; height: 100%; background: #3b6ea5; }
+.cluster-share-track > span { display: block; height: 100%; }
+/* 各类占比、图例和直方图共享同一色值，亮底适当加深颜色。 */
+html[data-theme="light"] :is(.cluster-share-row, .cluster-dot, .cluster-histogram) {
+  --cluster-ink: color-mix(in srgb, var(--cluster-color) 74%, black);
+}
+.cluster-share-row a i, .cluster-dot, .cluster-share-track > span { background: var(--cluster-ink, var(--cluster-color, #3b6ea5)); }
+.cluster-histogram rect { fill: var(--cluster-ink, var(--cluster-color)); }
+html[data-theme="light"] .cluster-histogram line { stroke: var(--GRID); }
 .cluster-shapes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 20px; }
 .cluster-shape { min-width: 0; margin: 0; scroll-margin-top: 90px; }
 .cluster-shape:last-child { grid-column: 1 / -1; max-width: 700px; width: 100%; justify-self: center; }
@@ -44,6 +51,8 @@
 .cluster-table tr > :last-child { border-right: 0; }
 .cluster-table tbody tr:last-child > * { border-bottom: 0; }
 .cluster-table small { display: block; font-size: 9px; color: var(--L3); font-weight: 400; margin-top: 3px; }
+html[data-theme="light"] .cluster-table small { color: var(--L1); }
+html[data-theme="light"] .cluster-table thead th { background: var(--bg); color: var(--L2); }
 .cluster-feature-table { min-width: 490px; }
 .cluster-feature-table td { font-size: 17px; font-weight: 600; }
 .cluster-feature-table th:first-child { width: 116px; }
@@ -80,6 +89,7 @@
 .cluster-pca > .research-note { margin: 14px 0 0; }
 .cluster-pca-names { padding-top: 12px; border-top: 1px solid var(--GRID); }
 .cluster-pca-guide { margin-top: 18px; padding: 4px 18px; border-left: 3px solid var(--FAINT); background: var(--GRID); }
+html[data-theme="light"] .cluster-pca-guide { background: var(--bg); border-left-color: var(--accent); }
 .cluster-pca-guide > div { padding: 12px 0; }
 .cluster-pca-guide > div + div { border-top: 1px solid var(--GRID); }
 .cluster-pca-guide dt { font-size: 12px; font-weight: 600; line-height: 1.8; margin-bottom: 6px; }

@@ -23,6 +23,7 @@
 .trend-explanation p { font-size: 12px; line-height: 1.95; }
 .trend-figure-note { font-size: 11px; color: var(--L3); line-height: 1.9; margin-top: 14px; }
 .trend-definition { padding: 12px 14px; border-left: 3px solid #3b6ea5; background: #3b6ea50a; font-size: 12px; line-height: 1.9; margin-bottom: 18px; }
+html[data-theme="light"] .trend-definition { border-left-color: var(--accent); background: var(--bg); }
 .trend-label-key { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
 .trend-label-key > span { display: block; padding: 9px 10px; border: 1px solid var(--GRID); border-radius: 8px; overflow-wrap: anywhere; }
 .trend-label-key b { display: block; font-size: 11px; font-weight: 500; }

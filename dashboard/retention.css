@@ -40,6 +40,8 @@
 #retentionReport.is-fullscreen .ret-frame-wrap { flex: 1; min-height: 0; }
 #retentionReport.is-fullscreen .ret-frame { height: 100%; min-height: 0; }
 #retentionReport.is-fullscreen .ret-hint { display: none; }
+html[data-theme="light"] #retentionReport.is-fullscreen { background: var(--bg); }
+html[data-theme="light"] #retentionReport .ret-hint { color: var(--L3); }
 
 @media (max-width: 680px) {
   #retentionReport .ret-intro { flex-direction: column; gap: 10px; }

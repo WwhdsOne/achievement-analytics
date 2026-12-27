@@ -48,9 +48,9 @@ import { escapeHtml } from './core.js';
     return `<section class="card cluster-section" aria-labelledby="clusterSharesTitle">
       <p class="cluster-step">01 / 先看全貌</p><h3 id="clusterSharesTitle">这 ${number(data.meta.games)} 款游戏，分成了哪五类？</h3>
       <p class="cluster-purpose">这里分的是“成就被拿到的情况”，每款游戏只算一次。</p>
-      <figure data-cluster-chart="shares"><div class="cluster-share-chart">${data.clusters.map(c => `<div class="cluster-share-row">
-        <a href="#cluster-shape-${c.id}" data-cluster-scroll="cluster-shape-${c.id}"><i style="background:${c.color}"></i>${names[c.id]}</a>
-        <span class="cluster-share-track"><span style="width:${c.share * 100}%;background:${c.color}"></span></span>
+      <figure data-cluster-chart="shares"><div class="cluster-share-chart">${data.clusters.map(c => `<div class="cluster-share-row" style="--cluster-color:${c.color}">
+        <a href="#cluster-shape-${c.id}" data-cluster-scroll="cluster-shape-${c.id}"><i></i>${names[c.id]}</a>
+        <span class="cluster-share-track"><span style="width:${c.share * 100}%"></span></span>
         <strong>${percent(c.share * 100)}</strong><span class="cluster-count">${number(c.games)} 款</span>
       </div>`).join('')}</div>
       ${explanation('“中段较集中”和“分布较分散”两类最多，合起来约占 72%；“高解锁集中型”只占 1.9%。这是游戏数量的分布，不是玩家喜好投票。')}</figure>
@@ -64,8 +64,8 @@ import { escapeHtml } from './core.js';
     const x = value => left + width * value / 100;
     const y = value => top + height * (1 - value / ceiling);
     const grid = [0, ceiling / 2, ceiling].map(tick => `<line x1="${left}" x2="${left + width}" y1="${y(tick)}" y2="${y(tick)}" stroke="#e2e1dd"/><text x="${left - 8}" y="${y(tick) + 4}" text-anchor="end">${percent(tick)}</text>`).join('');
-    const bars = cluster.density.map((v, i) => `<rect x="${x(i * 2.5) + .7}" y="${y(v * 100)}" width="${width / 40 - 1.4}" height="${height * v * 100 / ceiling}" fill="${cluster.color}"/>`).join('');
-    return `<svg class="cluster-histogram" viewBox="0 0 500 212" role="img" aria-label="${names[cluster.id]}：${descriptions[cluster.id]} 横轴为成就解锁率，纵轴为成就占比。">
+    const bars = cluster.density.map((v, i) => `<rect x="${x(i * 2.5) + .7}" y="${y(v * 100)}" width="${width / 40 - 1.4}" height="${height * v * 100 / ceiling}"/>`).join('');
+    return `<svg class="cluster-histogram" style="--cluster-color:${cluster.color}" viewBox="0 0 500 212" role="img" aria-label="${names[cluster.id]}：${descriptions[cluster.id]} 横轴为成就解锁率，纵轴为成就占比。">
       <text x="${left}" y="10">成就占比</text>${grid}${bars}
       ${[0, 50, 100].map(t => `<text x="${x(t)}" y="180" text-anchor="${t === 100 ? 'end' : 'middle'}">${t}%</text>`).join('')}
       <text x="${left + width / 2}" y="204" text-anchor="middle">成就解锁率：左边少人拿到 → 右边多人拿到</text></svg>`;
@@ -85,7 +85,7 @@ import { escapeHtml } from './core.js';
       <p class="cluster-purpose">解锁率 10%，可以理解为 Steam 统计的玩家里，每 100 人约有 10 人拿到这项成就。</p>
       <p class="research-note">下图来自原交付的 ${number(data.meta.density_sample_games)} 款抽样游戏。先算每款游戏自己的分布，再等权平均；成就多的游戏不会因此更有分量。<strong>各小图纵轴刻度不同，比柱高时请先看刻度。</strong></p>
       <div class="cluster-shapes">${data.clusters.map(c => `<figure id="cluster-shape-${c.id}" class="card cluster-shape" data-cluster-chart="shape-${c.id}">
-        <div class="cluster-shape-heading"><span class="cluster-dot" style="background:${c.color}"></span><h4>${names[c.id]}</h4></div>
+        <div class="cluster-shape-heading"><span class="cluster-dot" style="--cluster-color:${c.color}"></span><h4>${names[c.id]}</h4></div>
         <p class="cluster-shape-gist">${descriptions[c.id]}</p>
         <p class="cluster-sample">这一类共 ${number(c.games)} 款 · 分布图抽样 ${number(c.sample_games)} 款</p>
         ${histogram(c)}
@@ -139,7 +139,7 @@ import { escapeHtml } from './core.js';
     return `<section class="cluster-section" aria-labelledby="clusterExamplesTitle">
       <p class="cluster-step">05 / 对照你认识的游戏</p><h3 id="clusterExamplesTitle">每类挑两款热门作品，看看它们被分到了哪里</h3>
       <p class="cluster-purpose">每类按评价数从高到低取前两款。它们是热门示例，未必最能代表这一类的典型形状。</p>
-      <div class="cluster-example-grid">${data.clusters.map(c => `<article class="card cluster-example-group"><h4><i class="cluster-dot" style="background:${c.color}"></i>${names[c.id]}</h4>
+      <div class="cluster-example-grid">${data.clusters.map(c => `<article class="card cluster-example-group"><h4><i class="cluster-dot" style="--cluster-color:${c.color}"></i>${names[c.id]}</h4>
       ${c.examples.map(game => `<a class="cluster-game" href="#explore/game/${game.appid}"><strong>${esc(game.name)} <span aria-hidden="true">↗</span></strong><span>${number(game.n_ach)} 个成就 · 平均解锁率 ${percent(game.p_mean)}</span><small>${game.reviews === null ? '评价数缺失' : number(game.reviews) + ' 条评价'} · 查看游戏数据</small></a>`).join('')}</article>`).join('')}</div>
       <p class="research-note">评价数优先使用 SteamSpy 好评＋差评，缺失时回退商店搜索。这里沿用 2026-10-17 快照，点击进入的游戏详情会读取当前数据库，数字可能略有变化。</p>
     </section>`;

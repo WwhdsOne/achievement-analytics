@@ -1,0 +1,69 @@
+html[data-theme=light] {
+  color-scheme:light;
+  --bg:#f3f6fb; --PAPER:#fff; --INK:#102441; --L1:#233d61; --L2:#354f70;
+  --L3:#4f6380; --L4:#586d89; --L5:#637c9d; --L6:#90a9c5; --L7:#c6d6e9;
+  --FAINT:#cad7e7; --MUTED:#516984; --GRID:#d3dfed; --accent:#125bc7;
+  --coverShade:#eff8ffe6; --coverHaze:#f3f6fb11; --coverFloor:#f3f6fbfa;
+}
+[data-theme=light] body:not([data-view=analysis]) {
+  background:radial-gradient(ellipse at 30% 0,#deebff,transparent 680px),var(--bg);
+}
+[data-theme=light] button:hover { filter:saturate(1.2) brightness(.97); }
+[data-theme=light] .mast {
+  background:#fffffff5; border-color:#cbdcf0; box-shadow:0 3px 16px #143e7110;
+}
+[data-theme=light] .brand path:last-child { fill:var(--accent); }
+[data-theme=light] #themeToggle { background:#eaf1fb; }
+[data-theme=light] #themeToggle:before { translate:0; background:#ffce59; }
+[data-theme=light] #themeToggle svg:first-child { color:#633406; }
+[data-theme=light] :is(.mast .tab.active,.tab:hover,.quick button:hover,.stats a:hover) { color:var(--accent); }
+[data-theme=light] .mast .tab.active:after {
+  background:linear-gradient(95deg,#008cd9,#5644ee); box-shadow:0 -3px 12px #489aff60;
+}
+[data-theme=light] .mast .arcade-trigger {
+  background:linear-gradient(105deg,#fff7de,#ffe5c7); color:#743005;
+  border-color:#f9b366; box-shadow:0 3px 0 #e5a354,inset 0 1px white;
+}
+[data-theme=light] .arcade-trigger svg:first-child { color:#c0540d; }
+[data-theme=light] .sortie { background:var(--bg); }
+[data-theme=light] .mission-type { color:#094e9c; }
+[data-theme=light] .mission-type i { background:#0472de; box-shadow:0 0 10px #0588ef94; }
+[data-theme=light] .mission-type span { color:#537296; }
+[data-theme=light] .mission h1 { color:#0a2247; text-shadow:0 3px #f3fbff,0 6px 24px #417bd03b; }
+[data-theme=light] .mission h1 span { color:#075bd0; }
+[data-theme=light] .mission p { color:#18385b; }
+[data-theme=light] .devices { color:#345274; }
+[data-theme=light] .collection {
+  background:linear-gradient(110deg,#fff,#f6fbff 55%,#e9efff);
+  border-color:#bfd4f1; box-shadow:0 8px 28px #08396b0e;
+}
+[data-theme=light] .collection dl div { border-color:var(--GRID); }
+[data-theme=light] .collection dt { color:var(--L2); }
+[data-theme=light] .collection dl div:nth-child(-n+2) dd { color:var(--accent); }
+
+[data-theme=light] #exploreSearch {
+  background:var(--PAPER); border-color:#a6bee0; box-shadow:0 6px 22px #214ad712;
+}
+[data-theme=light] #exploreSearch:focus-within { border-color:#3273cf; box-shadow:0 0 0 4px #248dff24; }
+[data-theme=light] #exploreInput::placeholder,[data-theme=light] input::placeholder,
+[data-theme=light] :is(.quick,#motionTools,.kvrow .v .faint,.atable .pos,.atable .api,.st-none) { color:var(--MUTED); }
+[data-theme=light] #exploreSearchBtn { box-shadow:0 3px 0 #3948b6,inset 0 1px #ffffff6e; }
+[data-theme=light] .quick button { color:#265699; }
+[data-theme=light] .stats svg { color:#1370cf; }
+[data-theme=light] .stats a:nth-child(2) svg { color:#704ce0; }
+[data-theme=light] .stats a:nth-child(3) svg { color:#008373; }
+[data-theme=light] #pauseScene { background:var(--PAPER); color:var(--L2); border-color:var(--GRID); }
+[data-theme=light] .discovery-tabs { background:#e1eaf7; }
+[data-theme=light] .discovery-tabs button[aria-pressed=true] {
+  color:var(--accent); background:var(--PAPER); box-shadow:0 2px 6px #2742631f;
+}
+[data-theme=light] :is(.discovery-actions button,.discovery-sort) {
+  border-color:var(--GRID); background:var(--PAPER); color:var(--L1); box-shadow:0 3px 0 #c2d2ea;
+}
+[data-theme=light] :is(.discovery-actions,.mast,.harvest-stage) button:active:not(:disabled),
+[data-theme=light] #exploreSearchBtn:active { box-shadow:inset 0 3px 6px #092f6b33; }
+[data-theme=light] .explore-game { background:var(--PAPER); box-shadow:0 4px 16px #21457a0c; }
+[data-theme=light] .game-card-numbers .approval { color:#00734e; }
+[data-theme=light] :is(.notice,#exploreMessage,.achievement-tile:last-child b,.overview-fact-panel>b) { color:#984510; }
+[data-theme=light] :is(.fill,.stbar .fill) { background:linear-gradient(90deg,#574ddb,#0a89cc); }
+dialog#achievement-arcade { color-scheme:dark; }

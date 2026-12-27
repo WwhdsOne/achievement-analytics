@@ -1,10 +1,23 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>星舰突击 · 成就星图</title>
-<meta name="theme-color" content="#070b18">
+<meta name="theme-color" content="#f3f6fb">
+<script>
+  // 在样式和封面加载前恢复手动选择，首次访问默认白天。
+  try {
+    if (localStorage.getItem('atlas-theme') === 'dark') {
+      document.documentElement.dataset.theme = 'dark';
+      document.querySelector('meta[name="theme-color"]').content = '#070b18';
+    }
+  } catch {}
+</script>
+<style>
+  [data-theme=light] .flight-art { background-image:url('./starfleet-day.webp'); }
+  [data-theme=dark] .flight-art { background-image:url('./starfleet.webp'); }
+</style>
 <meta name="description" content="驾驶战机守卫地球轨道，探索五万多款 Steam 游戏的公开成就与口碑，按玩家标签和游戏类型发现下一款游戏。">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="preconnect" href="https://cdn.akamai.steamstatic.com" crossorigin>
@@ -27,7 +40,13 @@
     <a class="tab" id="tabQueue" href="#queue">队列总览</a>
     <a class="tab" id="tabDownload" href="#download">数据下载</a>
   </div>
-  <button class="arcade-trigger" id="arcadeBtn" data-earth="./earth.jpg" data-sound="./cockpit.mp3" aria-haspopup="dialog" title="进入 3D 太空空战"><i data-icon="pad"></i>星舰突击 <small>3D</small></button>
+  <div class="mast-tools">
+    <button type="button" id="themeToggle" role="switch" aria-checked="false" aria-label="夜间模式" title="切换到夜间模式">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 13.2A9 9 0 1 1 10.8 3 7 7 0 0 0 21 13.2Z"/></svg>
+    </button>
+    <button class="arcade-trigger" id="arcadeBtn" data-earth="./earth.jpg" data-sound="./cockpit.mp3" aria-haspopup="dialog" title="进入 3D 太空空战"><i data-icon="pad"></i>星舰突击 <small>3D</small></button>
+  </div>
 </nav>
 <div class="notice" id="notice" hidden role="alert"></div>
 
@@ -83,7 +102,7 @@
   <div id="viewAnalysis">
     <header class="cosmos" id="cosmos">
       <section class="sortie" aria-labelledby="flightTitle">
-        <img src="./starfleet.webp" alt="" fetchpriority="high" class="flight-art">
+        <div class="flight-art" aria-hidden="true"></div>
         <div class="plasma" aria-hidden="true"><i></i><i></i><i></i></div>
         <div class="mission">
           <div class="mission-type"><i></i> ORBITAL DEFENSE <span> / </span> 3D 太空空战</div>
@@ -226,7 +245,7 @@
 
     <details class="card fade hidden" id="infoCard" open>
       <summary>更多游戏信息</summary>
-      <div class="sub">各源记录 · <span style="color:var(--FAINT)">–</span> 表示暂无有效数据</div>
+      <div class="sub">各源记录 · <span style="color:var(--MUTED)">–</span> 表示暂无有效数据</div>
       <div class="igrid">
         <div><div class="iblk-lbl">Steam 商店 · appdetails</div><div id="infoSteam"></div></div>
         <div><div class="iblk-lbl">SteamSpy</div><div id="infoSpy"></div></div>

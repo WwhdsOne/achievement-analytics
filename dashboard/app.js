@@ -5,6 +5,34 @@ import './trends.js';
 import './retention.js';
 import './explore.js';
 import { showHarvest } from './harvest.js';
+import { enableImpact } from './impact.js';
+import { redrawTags } from './core.js';
+
+const root = document.documentElement;
+const themeToggle = document.getElementById('themeToggle');
+function applyTheme(theme) {
+  const dark = theme === 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  themeToggle.setAttribute('aria-checked', String(dark));
+  themeToggle.title = dark ? '切换到白天模式' : '切换到夜间模式';
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#070b18' : '#f3f6fb';
+  redrawTags();
+}
+applyTheme(root.dataset.theme);
+themeToggle.onclick = () => {
+  applyTheme(root.dataset.theme === 'light' ? 'dark' : 'light');
+  try { localStorage.setItem('atlas-theme', root.dataset.theme); } catch {}
+};
+window.addEventListener('storage', event => {
+  if (event.key === 'atlas-theme' || event.key === null) applyTheme(event.newValue);
+});
+
+enableImpact(document);
+document.addEventListener('load', ({target}) => {
+  if (target.matches?.('#retFrame,.trend-race-frame') && target.contentDocument) {
+    enableImpact(target.contentDocument);
+  }
+}, true);
 
 const paths = {
   database:'M3 6a9 3.5 0 0 0 18 0a9 3.5 0 0 0-18 0ZM3 6v12a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0',
