@@ -1,5 +1,5 @@
 import { escapeHtml, lookup, switchView } from './core.js';
-import { revealGame, settle } from './motion.js';
+import { revealGame, returnGame, settle } from './motion.js';
 import { foldCards, dealCards, rankCards, stopCards } from './discovery-motion.js';
 /* 一个入口串起发现、搜索、详情与对比；不依赖分析报告。 */
 (() => {
@@ -241,7 +241,7 @@ import { foldCards, dealCards, rankCards, stopCards } from './discovery-motion.j
     const source = card?.querySelector('.game-cover, .rec-cover') || button?.closest('.rec-cover');
     // 卡片按下时有位移，用稳定的列表容器记录返回位置。
     const list = button?.closest('#discoveryGames, #searchResults');
-    if (list) returnTo = {button, list, top:list.getBoundingClientRect().top};
+    if (list) returnTo = {button, list, cover:source, top:list.getBoundingClientRect().top};
     loadingTimer = setTimeout(() => { el('gameLoading').textContent = '正在读取游戏详情…'; }, 240);
     let data, failure;
     try { data = await bundle(id); }
@@ -273,7 +273,13 @@ import { foldCards, dealCards, rankCards, stopCards } from './discovery-motion.j
     ++searchToken;
     if (!button || button.closest('#viewResearch')) returnTo = null;
     const hash = '#explore/game/' + id;
-    if (location.hash !== hash) history.pushState(null, '', hash);
+    if (location.hash !== hash) {
+      // 浏览器后退会在 hashchange 前恢复滚动，先保留详情画面供封面截图。
+      const scroll = history.scrollRestoration;
+      if (button?.closest('#discoveryGames, #searchResults')) history.scrollRestoration = 'manual';
+      history.pushState(null, '', hash);
+      history.scrollRestoration = scroll;
+    }
     selectGame(id, button);
   }
 
@@ -283,7 +289,34 @@ import { foldCards, dealCards, rankCards, stopCards } from './discovery-motion.j
     if (!location.hash.startsWith('#explore')) location.hash = '#explore';
   }
 
-  function route() {
+  function showList(back) {
+    const token = ++gameToken;
+    const anchor = back ? returnTo : null;
+    returnTo = null;
+    const story = el('gameStory');
+    const source = anchor?.cover?.getClientRects().length && anchor.button.dataset.game === el('appidInput').value
+      ? story.querySelector('.game-story-cover') : null;
+    returnGame(source, () => {
+      if (token !== gameToken || location.hash !== '#explore') return;
+      story.classList.add('hidden');
+      for (const key of ['resultCard','infoCard','achCard']) el(key).classList.add('hidden');
+      if (!anchor?.button.getClientRects().length) {
+        window.scrollTo(0,0);
+        return;
+      }
+      const {button, list, cover, top} = anchor;
+      window.scrollBy(0, list.getBoundingClientRect().top - top);
+      button.focus({preventScroll:true});
+      const rect = cover.getBoundingClientRect();
+      if (rect.bottom <= document.querySelector('.mast').offsetHeight || rect.top >= innerHeight) {
+        cover.scrollIntoView({block:'center', behavior:'instant'});
+      }
+      return cover;
+    });
+  }
+
+  function route(event) {
+    if (event && event.newURL !== location.href) return;
     clearLoading();
     const hash = location.hash;
     if (lastGame) {
@@ -298,15 +331,7 @@ import { foldCards, dealCards, rankCards, stopCards } from './discovery-motion.j
     if (match) selectGame(Number(match[1]));
     else {
       switchView('analysis');
-      ++gameToken;
-      el('gameStory').classList.add('hidden');
-      for (const key of ['resultCard','infoCard','achCard']) el(key).classList.add('hidden');
-      if (returnTo?.button.getClientRects().length) {
-        const {button, list, top} = returnTo;
-        window.scrollBy(0, list.getBoundingClientRect().top - top);
-        button.focus({preventScroll:true});
-      } else window.scrollTo(0,0);
-      returnTo = null;
+      showList(event && hash === '#explore');
     }
   }
 

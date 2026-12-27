@@ -73,7 +73,9 @@ def check_home(page: Page, url: str) -> None:
         .some(r => r.name.endsWith('.mp3'))""")
     with page.expect_response("**/assets/console-*.mp3") as sound:
         mute.press("Space")
-    assert sound.value.ok and sound.value.headers["content-type"].startswith("audio/mpeg")
+    assert sound.value.ok and sound.value.headers["content-type"].startswith(
+        "audio/mpeg"
+    )
     expect(mute).to_have_attribute("aria-pressed", "false")
     expect(root).to_have_attribute("data-theme", "dark")
     expect(toggle).to_have_attribute("aria-checked", "true")
@@ -193,7 +195,9 @@ def main() -> None:
                     && counts.every((value,i) => !i || value <= counts[i-1]);
             }""")
             expect(grid).to_have_attribute("data-metric", "ach_count")
-            expect(grid.locator(".game-card-numbers > :last-child").first).to_be_visible()
+            expect(
+                grid.locator(".game-card-numbers > :last-child").first
+            ).to_be_visible()
             check_overflow(page)
             for mode in ("free", "achievements", "popular"):
                 page.locator(f'[data-discovery="{mode}"]').click()
@@ -215,13 +219,29 @@ def main() -> None:
                 const animate = Element.prototype.animate;
                 window.arrivals = [];
                 window.details = [];
+                window.coverReturns = [];
+                const start = document.startViewTransition.bind(document);
+                document.startViewTransition = update => {
+                    const transition = start(update);
+                    transition.ready.then(() => {
+                        const target = document.querySelector('.returning-game [data-moving-cover]');
+                        if (target && document.getAnimations().some(a =>
+                            a.effect.pseudoElement === '::view-transition-group(game-art)')) {
+                            coverReturns.push(target.dataset.game);
+                        }
+                    }, () => {});
+                    return transition;
+                };
                 Element.prototype.animate = function(frames, opts) {
                     if (opts?.id === 'assemble') arrivals.push(opts.delay);
                     if (opts?.id === 'detail') details.push(opts.delay);
+                    if (opts?.id === 'return-cover') coverReturns.push(document.activeElement.dataset.game);
                     return animate.call(this, frames, opts);
                 };
             }""")
             cover = page.locator('#searchResults .game-card-cover[data-game="367520"]')
+            cover.scroll_into_view_if_needed()
+            list_position = page.evaluate("scrollY")
             cover.click()
             expect(page.locator(".game-story-header")).to_be_visible(timeout=30000)
             expect(page.locator(".game-story-header .explore-eyebrow")).to_contain_text(
@@ -284,8 +304,15 @@ def main() -> None:
             check_overflow(page)
             page.screenshot(path=str(output / f"{label}-game.png"), full_page=True)
 
-            page.locator(".return-games").click()
+            if label == "mobile":
+                page.go_back(wait_until="commit")
+            else:
+                page.locator(".return-games").click()
             expect(cover).to_be_focused()
+            page.wait_for_function("""() => coverReturns.length && !document.querySelector('[data-moving-cover]')
+                && !document.getAnimations().some(a => a.id === 'return-cover')""")
+            assert page.evaluate("coverReturns") == ["367520"]
+            assert abs(page.evaluate("scrollY") - list_position) <= 1
             expect(cover).to_be_in_viewport()
             if label == "desktop":
                 lookup_game(page, "664290", 664290)

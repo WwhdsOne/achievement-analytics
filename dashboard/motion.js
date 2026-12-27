@@ -10,7 +10,7 @@ export function settle() {
   stopEffects();
   transition?.skipTransition();
   transition = null;
-  root.classList.remove('opening-game');
+  root.classList.remove('opening-game', 'returning-game');
   document.querySelector('[data-moving-cover]')?.removeAttribute('data-moving-cover');
   document.querySelector('.theme-halo')?.remove();
   for (const flight of flights) {
@@ -66,21 +66,80 @@ export function revealTheme(event, apply) {
   });
 }
 
-/** 只共享被选中的封面，页面在两帧之间完成换图、定位和焦点转移。 */
+// 列表与详情共用一个封面标记，浏览器分别测量更新前后的位置。
+function moveCover(source, update, returning = false) {
+  const box = source?.getBoundingClientRect();
+  if (reduced.matches || !box?.width) return update(false);
+  const visible = box.bottom > 0 && box.top < innerHeight;
+  if (!document.startViewTransition || !visible) {
+    const target = update(false);
+    if (returning && target) flyBack(target, box);
+    return;
+  }
+  const mode = returning ? 'returning-game' : 'opening-game';
+  root.classList.add(mode);
+  source.setAttribute('data-moving-cover', '');
+  let target;
+  const wave = document.startViewTransition(() => {
+    source.removeAttribute('data-moving-cover');
+    target = update(transition === wave);
+    if (transition === wave) target?.setAttribute('data-moving-cover', '');
+  });
+  transition = wave;
+  wave.ready.then(() => {
+    if (returning && target && transition === wave) latch(2, 470, 82);
+  }, () => {}); // 跳过截图时页面仍会更新。
+  wave.finished.then(() => {
+    if (transition !== wave) return;
+    root.classList.remove(mode);
+    target?.removeAttribute('data-moving-cover');
+    transition = null;
+  });
+}
+
+/** 返回时将当前详情封面交给原卡片，兼容不支持视图过渡的浏览器。 */
+export function returnGame(source, update) {
+  moveCover(source, update, true);
+}
+
+// 卡片和网格均有裁切，临时把封面放到视口上层。
+function flyBack(target, from) {
+  const to = target.getBoundingClientRect();
+  if (!to.width || to.bottom <= 0 || to.top >= innerHeight) return;
+  // 浏览到详情下方再后退时，从上边缘飞入，避免跨过整篇详情的高度。
+  const top = Math.max(-from.height, Math.min(from.top, innerHeight));
+  const copy = target.cloneNode(true);
+  copy.inert = true;
+  copy.removeAttribute('data-game');
+  copy.classList.remove('game-card-cover');
+  copy.style.cssText = `position:fixed;z-index:19;pointer-events:none;overflow:hidden;padding:0;border:0;
+    left:${to.left}px;top:${to.top}px;width:${to.width}px;height:${to.height}px;transform-origin:0 0`;
+  document.getElementById('viewAnalysis').append(copy);
+  target.style.opacity = '0';
+  copy.style.animation = 'seat-cover 470ms ease-out';
+  const flight = copy.animate([
+    {transform:`translate(${from.left-to.left}px,${top-to.top}px) scale(${from.width/to.width})`, borderRadius:'9px'},
+    {transform:'none', borderRadius:'0'}
+  ], {id:'return-cover', duration:470, easing:'cubic-bezier(.42,.04,.18,1)'});
+  flights.add(flight);
+  flight.onfinish = flight.oncancel = () => {
+    flights.delete(flight);
+    copy.remove();
+    target.style.opacity = '';
+  };
+  latch(2, 470, 82);
+}
+
+/** 进详情时分批组装首屏，直接链接或没有来源封面时也能入场。 */
 export function revealGame(source, update) {
   settle();
-  if (reduced.matches) return update();
-  const box = source?.getBoundingClientRect();
-  const shared = document.startViewTransition && box?.width && box.bottom > 0 && box.top < innerHeight;
-  const show = () => {
-    source?.removeAttribute('data-moving-cover');
+  moveCover(source, shared => {
     const story = update();
-    if (!story || reduced.matches || (shared && !root.classList.contains('opening-game'))) return;
+    if (!story || reduced.matches) return;
     const parts = '.return-games, .game-story-heading, .game-actions, .game-stat-grid > *, .game-story-section, :scope > p';
     const pieces = [...story.querySelectorAll(parts)].filter(node => node.getBoundingClientRect().top < innerHeight);
     const cover = story.querySelector('.game-story-cover');
     if (cover && !shared) pieces.unshift(cover);
-    if (cover && shared) cover.setAttribute('data-moving-cover', '');
     const lead = shared ? 140 : 40, step = 34, duration = innerWidth < 680 ? 315 : 370;
     pieces.forEach((node, i) => {
       const flight = node.animate([
@@ -92,18 +151,7 @@ export function revealGame(source, update) {
       flight.onfinish = () => flights.delete(flight);
     });
     if (cover) latch(pieces.length, duration+lead/.65, step);
-  };
-  if (!shared) return show();
-  root.classList.add('opening-game');
-  source.setAttribute('data-moving-cover', '');
-  const wave = document.startViewTransition(show);
-  transition = wave;
-  wave.ready.catch(() => {}); // 浏览器跳过截图也会执行 show，内容无需重绘。
-  wave.finished.then(() => {
-    if (transition !== wave) return;
-    root.classList.remove('opening-game');
-    document.querySelector('[data-moving-cover]')?.removeAttribute('data-moving-cover');
-    transition = null;
+    return cover;
   });
 }
 

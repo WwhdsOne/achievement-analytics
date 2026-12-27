@@ -29,14 +29,23 @@
 }
 ::view-transition-new(halo) { animation:none; }
 /* 封面独立移动，列表短暂淡出，让出标题和数据的入场空间。 */
-.opening-game [data-moving-cover] { view-transition-name:game-art; }
-.opening-game::view-transition-new(root) { animation:none; }
-.opening-game::view-transition-old(root) { z-index:1; animation:leave-list 190ms ease-out both; }
-.opening-game::view-transition-group(game-art) {
+:is(.opening-game,.returning-game) [data-moving-cover] { view-transition-name:game-art; }
+:is(.opening-game,.returning-game)::view-transition-new(root) { animation:none; }
+:is(.opening-game,.returning-game)::view-transition-old(root) { z-index:1; animation:leave-list 190ms ease-out both; }
+:is(.opening-game,.returning-game)::view-transition-group(game-art) {
   z-index:2;
   animation-duration:470ms; animation-timing-function:cubic-bezier(.2,.78,.2,1);
 }
-.opening-game::view-transition-image-pair(game-art) { overflow:clip; border-radius:9px; animation:lift-cover 470ms ease-out; }
+:is(.opening-game,.returning-game)::view-transition-image-pair(game-art) { overflow:clip; border-radius:9px; animation:lift-cover 470ms ease-out; }
+.returning-game::view-transition-group(game-art) { animation-timing-function:cubic-bezier(.42,.04,.18,1); }
+.returning-game::view-transition-image-pair(game-art) { animation-name:seat-cover; }
+.returning-game .explore-game:has([data-moving-cover]) { transition:none; }
+@keyframes seat-cover {
+  0% { border-radius:9px; }
+  68% { box-shadow:0 12px 30px #07112840,0 0 14px var(--accent); }
+  88% { box-shadow:0 0 0 3px var(--accent),0 0 26px var(--accent); }
+  100% { border-radius:0; box-shadow:none; }
+}
 @keyframes lift-cover {
   35% { box-shadow:0 14px 36px #07112844, 0 0 0 2px var(--accent), 0 0 28px var(--accent); }
 }
