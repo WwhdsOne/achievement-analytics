@@ -159,7 +159,47 @@ html { overflow-x:clip; }
 .plasma i:nth-child(2) { left:54%; top:44%; animation-delay:.14s; }
 .plasma i:nth-child(3) { left:60%; top:58%; animation-delay:1.4s; }
 @keyframes tracer { 0% {opacity:0} 8% {opacity:1} 16%,100% {opacity:0;transform:translate(31vw,-11.4vw) rotate(-20deg)} }
-html:has(#achievement-arcade[open]) { overflow:hidden; }
+html:has(#achievement-arcade[open],#welcome[open]) { overflow:hidden; }
+#welcome {
+  margin:auto; width:min(480px,92vw); max-width:none; max-height:92dvh;
+  text-align:center; color:var(--INK); border:1px solid var(--GRID); border-radius:24px;
+  background:radial-gradient(ellipse 78% 60% at 50% 10%,#7792ff33,transparent),var(--PAPER);
+  box-shadow:0 28px 100px #02091f66,inset 0 1px 0 #ffffff38;
+}
+#welcome::backdrop { background:#06112d80; backdrop-filter:blur(8px); }
+#welcome form { padding:24px clamp(14px,5vw,40px) 36px; }
+#welcome img { display:block; margin:auto; width:min(260px,64vw); height:auto; object-fit:contain; }
+.welcome-project {
+  display:flex; align-items:center; justify-content:center; gap:12px; margin:10px 0 14px;
+  font-size:13px; font-weight:650; letter-spacing:.12em; color:var(--accent);
+}
+.welcome-project::before,.welcome-project::after {
+  content:""; width:40px; height:1px; background:linear-gradient(90deg,transparent,currentColor);
+}
+.welcome-project::after { transform:rotate(180deg); }
+#welcomeTitle { font-size:clamp(24px,6.9vw,36px); line-height:1.35; letter-spacing:.01em; }
+#welcomeText { margin:10px 0 26px; color:var(--L2); font-size:clamp(14px,3.85vw,16px); text-wrap:balance; }
+.welcome-enter {
+  display:inline-flex; gap:14px; align-items:center; justify-content:center;
+  padding:14px 32px; font-size:17px; border-radius:13px; color:var(--PAPER); background:var(--accent);
+  box-shadow:0 5px 18px #227eff33,inset 0 1px 0 #ffffff40;
+}
+.welcome-enter svg { width:20px; height:20px; }
+.welcome-close {
+  position:absolute; top:7px; right:7px; padding:0; width:44px; height:44px;
+  font:26px/1 system-ui,sans-serif; color:var(--L3); background:transparent;
+}
+@media (max-height:510px) {
+  #welcome form { padding-block:20px; }
+  #welcome img { display:none; }
+  #welcomeText { margin-block:6px 16px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #welcome[open] { animation:welcome-in .42s cubic-bezier(.18,.8,.25,1) both; }
+  #welcome[open] img { animation:welcome-cup .65s cubic-bezier(.15,.82,.24,1.14) both; }
+  @keyframes welcome-in { from { opacity:0; transform:perspective(880px) translateY(30px) rotateX(9deg) scale(.94); } }
+  @keyframes welcome-cup { from { opacity:0; transform:translateY(15px) scale(.72); } }
+}
 [aria-busy=true] { cursor:progress!important; }
 #launchGame[aria-busy=true] { filter:saturate(.55); }
 #launchGame[aria-busy=true] svg:last-child { animation:loading .6s linear infinite; }

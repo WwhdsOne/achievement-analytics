@@ -65,6 +65,19 @@ function icon(key) {
 }
 for (const node of document.querySelectorAll('[data-icon]')) node.outerHTML = icon(node.dataset.icon);
 
+const welcome = document.getElementById('welcome');
+if (location.hash === '#explore' && welcome.showModal) {
+  let dismissed = false;
+  try { dismissed = sessionStorage.getItem('atlas-welcome') === '1'; } catch {}
+  if (!dismissed) {
+    welcome.onclose = () => {
+      try { sessionStorage.setItem('atlas-welcome', '1'); } catch {}
+    };
+    welcome.showModal();
+    window.addEventListener('hashchange', () => welcome.close(), {once:true});
+  }
+}
+
 const arcade = document.querySelector('#arcadeBtn');
 const launch = document.querySelector('#launchGame');
 // The entire flight artwork shares the keyboard-accessible launch button.

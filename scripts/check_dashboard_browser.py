@@ -42,6 +42,14 @@ def check_home(page: Page, url: str) -> None:
     response = pending.value
     assert response.ok, response.status
     counts = response.json()["counts"]
+    welcome = page.get_by_role("dialog", name="鲍鹏老师，您好！")
+    expect(welcome).to_be_visible()
+    expect(welcome).to_contain_text("欢迎您查看我们小组的课程作业成果。")
+    enter = welcome.get_by_role("button", name="进入成就星图")
+    expect(enter).to_be_focused()
+    expect(enter).to_be_in_viewport(ratio=1)
+    enter.click()
+    expect(welcome).to_be_hidden()
     launch = page.get_by_role("button", name="进入驾驶舱")
     expect(launch).to_be_in_viewport(ratio=1)
     expect(page.locator("#arcadeBtn")).to_contain_text("星舰突击")
@@ -68,6 +76,7 @@ def check_home(page: Page, url: str) -> None:
     expect(page.locator(".theme-halo")).to_have_count(0)
     check_overflow(page)
     page.reload(wait_until="networkidle")
+    expect(page.locator("#welcome")).to_be_hidden()
     expect(mute).to_have_attribute("aria-pressed", "true")
     assert not page.evaluate("""performance.getEntriesByType('resource')
         .some(r => r.name.endsWith('.mp3'))""")
@@ -161,6 +170,19 @@ def main() -> None:
             random = context.request.get(args.url + "/api/explore?mode=random")
             assert random.ok and len(random.json()["games"]) == 1
         assert context.request.post(args.url + "/api/game/crawl").status == 404
+        # 首次进入时减少动态效果应直接显示白金奖杯，欢迎弹窗仍使用星形奖杯。
+        preview = context.new_page()
+        preview.emulate_media(reduced_motion="reduce")
+        preview.goto(args.url + "/#overview", wait_until="domcontentloaded")
+        poster = preview.locator("#orbit .poster")
+        expect(poster).to_be_visible()
+        preview.wait_for_function(
+            "document.querySelector('#orbit .poster').naturalWidth > 0"
+        )
+        assert "/assets/platinum-" in poster.get_attribute("src")
+        assert "/assets/trophy-" in preview.locator("#welcome img").get_attribute("src")
+        expect(preview.locator("#welcome")).to_be_hidden()
+        preview.close()
         for label, width, height in (("desktop", 1440, 1000), ("mobile", 390, 844)):
             page = context.new_page()
             page.set_viewport_size({"width": width, "height": height})

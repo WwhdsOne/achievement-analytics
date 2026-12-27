@@ -57,6 +57,16 @@
     <button class="arcade-trigger" id="arcadeBtn" data-earth="./earth.jpg" data-sound="./cockpit.mp3" aria-haspopup="dialog" title="进入 3D 太空空战"><i data-icon="pad"></i>星舰突击 <small>3D</small></button>
   </div>
 </nav>
+<dialog id="welcome" aria-labelledby="welcomeTitle" aria-describedby="welcomeText" closedby="any">
+  <form method="dialog">
+    <button class="welcome-close" aria-label="关闭欢迎弹窗">×</button>
+    <img src="./trophy.webp" alt="" width="260" height="168" loading="lazy">
+    <div class="welcome-project">Steam 成就数据分析</div>
+    <h2 id="welcomeTitle">鲍鹏老师，您好！</h2>
+    <p id="welcomeText">欢迎您查看我们小组的课程作业成果。</p>
+    <button class="welcome-enter" autofocus>进入成就星图<i data-icon="arrow"></i></button>
+  </form>
+</dialog>
 <p id="gameLoading" role="status"></p>
 <div class="notice" id="notice" hidden role="alert"></div>
 
@@ -284,7 +294,7 @@
   <div id="viewCloud" class="hidden">
     <header class="explore-heading panorama">
       <div class="orbit" id="orbit" aria-hidden="true">
-        <img class="poster" src="./trophy.webp" alt="" loading="lazy">
+        <img class="poster" src="./platinum.webp" alt="" loading="lazy">
         <canvas id="trophy"></canvas>
       </div>
       <div id="motionTools" hidden>

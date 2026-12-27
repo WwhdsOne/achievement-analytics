@@ -1,61 +1,103 @@
 import {
   Scene, PerspectiveCamera, WebGLRenderer, Group, Mesh, ShaderMaterial, Vector2, Vector3,
-  LatheGeometry, TorusGeometry, TubeGeometry, CatmullRomCurve3, Shape, ExtrudeGeometry,
+  LatheGeometry, TorusGeometry, SphereGeometry, Shape, ExtrudeGeometry,
   OctahedronGeometry, Points, PointsMaterial, Float32BufferAttribute, BufferGeometry,
   AdditiveBlending, DoubleSide, MeshBasicMaterial, Color, MathUtils
 } from 'three';
 
-// The cup is spun from a profile. A studio reflection shader keeps the curved
-// surfaces readable without HDR textures, real-time lights or post-processing.
-function metal(gold = 0, depth = 1) {
+// 高光随视角移动，球内的星尘和符号固定在模型坐标上。
+const vertexShader = `
+  varying vec3 n, p, v;
+  void main() {
+    vec4 pos=modelViewMatrix*vec4(position,1.);
+    p=position; v=-pos.xyz; n=normalMatrix*normal;
+    gl_Position=projectionMatrix*pos;
+  }`;
+
+function platinum(brightness = 1, glass = false) {
   return new ShaderMaterial({
-    side:DoubleSide, uniforms:{gold:{value:gold},depth:{value:depth}},
-    vertexShader:`
-      varying vec3 n, p, v;
-      void main() {
-        vec4 pos=modelViewMatrix*vec4(position,1.);
-        p=position; v=-pos.xyz; n=normalize(normalMatrix*normal);
-        gl_Position=projectionMatrix*pos;
-      }`,
+    side:DoubleSide, vertexShader, uniforms:{brightness:{value:brightness},glass:{value:glass}},
     fragmentShader:`
       varying vec3 n, p, v;
-      uniform float gold,depth;
-      float band(float d,float w){return exp(-abs(d)/w);}
+      uniform float brightness;
+      uniform bool glass;
+      float strip(float x,float w){return exp(-abs(x)/w);}
       void main(){
         vec3 N=normalize(n), V=normalize(v), r=reflect(-V,N);
-        float edge=pow(1.-abs(dot(V,N)),2.);
-        float u=r.x+.14*r.y;
-        float t=smoothstep(-.78,.78,u+.19*p.x);
-        vec3 neon=mix(vec3(.04,.85,1.),vec3(.55,.14,1.),t);
-        vec3 dark=mix(vec3(.004,.026,.16),vec3(.065,.007,.18),t);
-        if (gold>.5) {neon=vec3(1.,.49,.038); dark=vec3(.49,.13,.006);}
-        float bars=band(u+.65,.065)+band(u-.88,.06)+band(u+.42,.012);
-        float reflection=band(r.y-.37,.05)+band(r.y+.58,.035)+band(u-.39,.017)*.32;
-        vec3 c=dark+neon*(.055+.28*pow(max(0.,r.y+.07),3.)+.38*bars+.38*reflection+edge);
-        c+=neon*.38*band(u+.83,.3)+vec3(.67,.84,1.)*(bars*.48+reflection*.49);
-        c+=neon*.21*band(r.y+.04,.08);
-        c*=depth;
-        c+=vec3(.5,.85,1.)*pow(edge,5.);
-        if(gold>.5) c+=vec3(1.,.67,.16)*(.48+.35*p.y+.25*r.x);
+        float edge=1.-abs(dot(V,N));
+        float u=r.x+.12*r.y+.26*p.x+.055*p.y;
+        float soft=strip(u+.44,.32)+.78*strip(u-.76,.24);
+        float glint=strip(u+.62,.05)+strip(u-.36,.03)+strip(r.y-.5,.06);
+        float sky=smoothstep(-.13,.12,r.y+.24*r.x);
+        vec3 c=mix(vec3(.045,.056,.082),vec3(.59,.66,.75),sky);
+        c+=vec3(.78,.86,1.)*(.58*soft+.84*glint+.34*edge*edge);
+        c*=1.-.83*strip(u-.05,.085);
+        c=mix(c,vec3(.05,.22,.44),.45*strip(r.y+.47,.08));
+        if(glass) {
+          c=mix(vec3(.012,.22,.51),vec3(.54,1.,1.),.45+.3*r.y+.21*sin(u*12.));
+          c+=vec3(.45,.58,.61)*(glint+.8*soft+strip(p.x,.05));
+        }
+        gl_FragColor=vec4(c*brightness,1.);
+        #include <colorspace_fragment>
+      }`
+  });
+}
+
+function crystal() {
+  return new ShaderMaterial({
+    vertexShader, fragmentShader:`
+      varying vec3 n, p, v;
+      float stars(vec2 uv) {
+        vec3 a=fract(vec3(floor(uv).xyx)*vec3(.1031,.103,.0973));
+        a+=dot(a,a.yzx+33.33);
+        vec3 h=fract((a.xxy+a.yzz)*a.zyx);
+        return smoothstep(.74,1.,h.z)*exp(-55.*dot(fract(uv)-h.xy,fract(uv)-h.xy));
+      }
+      float marks(vec2 uv) {
+        vec2 q=abs(uv)-.255;
+        if(uv.y>0.){
+          if(uv.x<0.) return abs(max(abs(q.x),abs(q.y))-.175);
+          return abs(max(abs(q.x)*.866+.5*(q.y+.05),-q.y-.05)-.127);
+        }
+        if(uv.x>0.) return abs(length(q)-.183);
+        return length(q-vec2(1.,sign(q.x*q.y))*clamp((q.x+sign(q.x*q.y)*q.y)*.5,-.153,.153));
+      }
+      void main() {
+        vec3 P=normalize(p), N=normalize(n), V=normalize(v);
+        float rim=1.-max(0.,dot(N,V));
+        float y=P.y+.1*P.x;
+        vec3 c=mix(vec3(.015,.032,.29),vec3(.025,.26,1.),smoothstep(.2,1.,abs(y)));
+        c+=vec3(.06,.54,.88)*smoothstep(.04,.85,-y);
+        c+=vec3(.04,.23,.64)*exp(-8.*abs(P.y-.48*P.x+.22+.16*sin(6.*P.x)));
+        c+=vec3(.64,.92,1.)*(.90*stars(P.xy*26.)+.36*stars(P.xy*42.));
+        c+=vec3(.05,.72,1.)*pow(rim,2.)*2.25;
+        c+=vec3(.6,1.,1.)*pow(rim,6.)*3.;
+        float flare=distance(N,normalize(vec3(-.44,.52,.77)));
+        c+=vec3(.62,.96,1.)*(.67*exp(-14.*flare*flare)+2.*exp(-185.*flare*flare));
+        c+=vec3(.35,.72,1.)*.52*exp(-68.*abs(dot(N,V)-.66));
+        float d=marks(vec2(P.x*sign(P.z),P.y));
+        float aa=max(fwidth(d)*.56,.002);
+        c=mix(c,vec3(.91,.99,1.),(1.-smoothstep(.034-aa,.034+aa,d))*smoothstep(.48,.64,abs(P.z)));
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`
   });
 }
 
+/** 挂载可拖动的白金奖杯，静态封面取自该模型的首帧。 */
 export function mount(el) {
   const canvas = el.querySelector('canvas');
   const gl = canvas.getContext('webgl2',{antialias:true,alpha:true,powerPreference:'low-power'});
   if (!gl) throw new Error('WebGL2 unavailable');
   const renderer = new WebGLRenderer({canvas,context:gl,alpha:true,antialias:true});
   const scene = new Scene(), camera = new PerspectiveCamera(32,1,.1,40);
-  camera.position.set(0,1.65,10);
+  camera.position.set(0,1.18,10);
   camera.lookAt(0,0,0);
   const cup=new Group(), orbit=new Group();
   scene.add(cup,orbit);
-  const silver=metal(), night=metal(0,.33), bright=metal(0,1.75), gold=metal(1);
+  const silver=platinum(), night=platinum(.18), bright=platinum(1.6);
   const light = color => new MeshBasicMaterial({color});
-  const ice=light(0x9cfaff), violet=light(0xb190ff);
+  const ice=light(0x9eefff), blue=light(0x448ffc);
   function mesh(shape,material,y,group=cup) {
     const m=new Mesh(shape,material);
     group.add(m);
@@ -69,39 +111,39 @@ export function mount(el) {
     return m;
   }
 
-  // Base, neck, deep chalice, double lip and inlaid trim.
-  spin([[0,-1.94],[.91,-1.94],[1.03,-1.85],[1.03,-1.77],[.9,-1.72],[.79,-1.47],[0,-1.47]],night);
-  ring(1.01,.036,-1.82,bright);
-  ring(.98,.012,-1.74,ice);
-  ring(.79,.055,-1.47,silver);
-  spin([[.8,-1.47],[.56,-1.37],[.4,-1.32],[.26,-1.19],[.18,-.86],[.23,-.66],[.43,-.5],[.5,-.42]],silver);
-  ring(.24,.04,-.71,bright);
-  ring(.51,.034,-.47,violet);
-  spin([[.01,-.51],[.38,-.5],[.61,-.41],[.86,-.25],[1.03,-.035],[1.14,.21],[1.22,.54],[1.31,1.21],[1.4,1.54],[1.38,1.65],[1.31,1.65],[1.23,1.22],[1.09,.4],[0,-.4]],silver);
-  ring(1.39,.071,1.61,bright);
-  ring(1.378,.015,1.478,ice);
-  ring(1.34,.018,1.38,bright);
-  ring(.62,.032,-.39,bright);
-  for(const side of [-1,1]) {
-    const spline=new CatmullRomCurve3([[1.26,1.29],[1.65,1.35],[2.0,1.43],[2.025,1.10],[1.82,.54],[1.4,.17],[1.04,.02]].map(([x,y])=>new Vector3(x*side,y,0)));
-    mesh(new TubeGeometry(spline,48,.108,12,false),silver,0);
-    const line=mesh(new TubeGeometry(spline,48,.015,6,false),side<0?ice:violet,0);
-    line.position.z=.109;
+  // 同轴车削底座，抛光台阶之间留一道深色接缝。
+  spin([[0,-2.12],[.90,-2.12],[.96,-2.08],[.94,-1.94],[.89,-1.92],[0,-1.92]],silver);
+  ring(.94,.017,-2.07,bright);
+  ring(.884,.021,-1.916,night);
+  spin([[0,-1.9],[.86,-1.91],[.76,-1.75],[.69,-1.47],[.6,-1.44],[0,-1.44]],silver);
+  ring(.69,.023,-1.49,bright);
+  spin([[.62,-1.52],[.43,-1.12],[.36,-.48],[.54,.07],[.64,.27],[0,.35]],platinum(1,true));
+  mesh(new SphereGeometry(1.05,64,44),crystal(),1.16);
+
+  // 成对的弧形托翼包住晶球，较短的外翼从下方分叉。
+  const wing=new Shape();
+  wing.moveTo(0,-1.88);
+  wing.bezierCurveTo(.14,-1.37,-.12,-.44,.34,-.10);
+  wing.bezierCurveTo(.85,.28,1.25,.51,1.14,1.55);
+  wing.bezierCurveTo(1.54,.85,1.42,.12,.92,-.34);
+  wing.bezierCurveTo(.42,-.8,.37,-1.01,.48,-1.58);
+  wing.lineTo(0,-1.88);
+  const spur=new Shape();
+  spur.moveTo(.51,-1.55);
+  spur.bezierCurveTo(.35,-.92,.65,-.46,1.40,-.16);
+  spur.bezierCurveTo(.90,-.67,.68,-.95,.69,-1.42);
+  spur.lineTo(.51,-1.55);
+  for(const [profile,depth,bevel] of [[wing,.89,.034],[spur,.64,.024]]) {
+    const geometry=new ExtrudeGeometry(profile,{depth,bevelSize:bevel,bevelThickness:bevel,bevelSegments:3,curveSegments:20});
+    geometry.translate(0,0,-depth/2);
+    const pos=geometry.getAttribute('position');
+    for(let i=0;i<pos.count;i++) {
+      const x=pos.getX(i),y=pos.getY(i);
+      pos.setZ(i,pos.getZ(i)*(1.37-.61*x-.12*y));
+    }
+    geometry.computeVertexNormals();
+    for(const side of [-1,1]) mesh(geometry,silver,0).scale.x=side;
   }
-  const star=new Shape();
-  for(let i=0;i<10;i++) {
-    const r=i%2?.29:.595, a=i*Math.PI/5;
-    star[i?'lineTo':'moveTo'](Math.sin(a)*r,Math.cos(a)*r);
-  }
-  star.closePath();
-  const emblem=mesh(new ExtrudeGeometry(star,{depth:.065,bevelEnabled:true,bevelThickness:.04,bevelSize:.042,bevelSegments:3}),gold,.64);
-  emblem.position.z=1.25;
-  emblem.rotation.x=-.188;
-  const inset=emblem.clone();
-  inset.position.z=1.16;
-  inset.scale.setScalar(1.16);
-  inset.material=night;
-  cup.add(inset);
 
   // Tilted particle orbits. Each dot is one vertex in a shared draw call.
   let seed=42;
@@ -111,9 +153,10 @@ export function mount(el) {
   for (let i=0;i<3;i++) {
     const band=new Group(); orbit.add(band);
     band.rotation.z=[.29,-.3,.04][i];
-    band.rotation.x=[.14,-.48,.36][i];
+    band.rotation.x=[.14,-.36,.36][i];
+    band.position.y=-.28;
     const radius=[3.65,3.17,4.3][i];
-    const m=ring(radius,.008,0,new MeshBasicMaterial({color:[0x72ccff,0xa892ff,0x718aff][i],transparent:true,opacity:[.62,.36,.19][i],depthWrite:false,blending:AdditiveBlending}),band);
+    const m=ring(radius,.008,0,new MeshBasicMaterial({color:[0x72ccff,0x5294ff,0x718aff][i],transparent:true,opacity:[.62,.36,.19][i],depthWrite:false,blending:AdditiveBlending}),band);
     m.scale.y=.78;
     const dots=[],colors=[];
     for(let j=0;j<500;j++) {
@@ -128,15 +171,15 @@ export function mount(el) {
   }
   for(let i=0;i<36;i++) {
     const a=rand()*Math.PI*2, r=2.4+rand()*2.4;
-    const m=mesh(spark,i%6===0?gold:(i%3?bright:violet),Math.sin(a)*r*.6,dust);
+    const m=mesh(spark,i%6===0?ice:(i%3?bright:blue),Math.sin(a)*r*.6,dust);
     m.position.x=Math.cos(a)*r; m.position.z=rand()*2-1;
     m.rotation.set(rand()*2,rand()*4,rand());
     m.scale.setScalar(.24+Math.pow(rand(),3)*1.1);
     m.scale.y*=1.55;
   }
   for(let i=0;i<4;i++){
-    const mat=new MeshBasicMaterial({color:i%2?0x9055ff:0x45ccff,transparent:true,opacity:.85-i*.175,blending:AdditiveBlending,depthWrite:false});
-    ring(1.25+i*.3,i===1?.018:.009,-2.2,mat,scene);
+    const mat=new MeshBasicMaterial({color:i%2?0x388cff:0x45ccff,transparent:true,opacity:.85-i*.175,blending:AdditiveBlending,depthWrite:false});
+    ring(1.22+i*.26,i===1?.018:.009,-2.18,mat,scene);
   }
 
   let running=false,frame,time=0,last=0,tilt=0,target=0,dx=0,pointer=null,spinY=0;
@@ -151,8 +194,8 @@ export function mount(el) {
     camera.updateProjectionMatrix();
   }
   function draw() {
-    cup.position.y=.1+.095*Math.sin(time*1.43);
-    cup.rotation.set(.03,spinY+.20*Math.sin(time*.75)-.12,-.115+.043*Math.sin(time*.85)+tilt*.08);
+    cup.position.y=.015+.075*Math.sin(time*1.43);
+    cup.rotation.set(.03,spinY+.17*Math.sin(time*.75)-.035,-.012+.026*Math.sin(time*.85)+tilt*.08);
     dust.rotation.z=time*.045;
     for (const [i,m] of orbit.children.entries()) m.rotation.y=Math.sin(time*.45+i)*.14;
     orbit.rotation.z=.06*Math.sin(time*.4);
