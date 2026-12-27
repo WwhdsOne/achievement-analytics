@@ -1,4 +1,5 @@
 import { escapeHtml, lookup, switchView } from './core.js';
+import { foldCards, dealCards, rankCards, stopCards } from './discovery-motion.js';
 /* 一个入口串起发现、搜索、详情与对比；不依赖分析报告。 */
 (() => {
   'use strict';
@@ -14,7 +15,8 @@ import { escapeHtml, lookup, switchView } from './core.js';
   const payment = game => game.is_free === true ? '免费' : game.is_free === false ? '付费' : '—';
   const cache = new Map();
   let started = false, discoveryToken = 0, searchToken = 0, gameToken = 0, lastGame = null;
-  let discovered = [], mode = 'popular', metric = 'reviews';
+  let discovered = [], mode = 'popular';
+  const grid = el('discoveryGames'), sort = el('discoveryMetric');
 
   async function json(url) {
     const res = await fetch(url);
@@ -47,7 +49,7 @@ import { escapeHtml, lookup, switchView } from './core.js';
   }
 
   function cards(games) {
-    return games.map(game => `<article class="explore-game">
+    return games.map(game => `<article class="explore-game" data-appid="${Number(game.appid)}">
       ${cover(game)}
       <div class="game-card-top"><h3>${gameButton(game)}</h3><span>${esc(game.release_date?.slice(0,4) || '—')}</span></div>
       <div class="game-card-numbers">
@@ -57,25 +59,43 @@ import { escapeHtml, lookup, switchView } from './core.js';
       </div></article>`).join('');
   }
 
-  function renderDiscovery() {
-    const sorted = [...discovered].sort((a,b) => (valid(b[metric]) ? b[metric] : -1) - (valid(a[metric]) ? a[metric] : -1) || a.appid-b.appid);
-    el('discoveryGames').innerHTML = sorted.length ? cards(sorted) : '<p class="explore-note">暂时没有符合条件的游戏。</p>';
+  function sortedGames() {
+    const metric = sort.value;
+    grid.dataset.metric = metric;
+    return [...discovered].sort((a,b) => (valid(b[metric]) ? b[metric] : -1) - (valid(a[metric]) ? a[metric] : -1) || a.appid-b.appid);
   }
 
   async function discover(next) {
+    const modes = [...document.querySelectorAll('[data-discovery]')];
+    const index = name => modes.findIndex(button => button.dataset.discovery === name);
+    const direction = index(next) < index(mode) ? -1 : 1;
     mode = next;
     const token = ++discoveryToken;
-    document.querySelectorAll('[data-discovery]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.discovery === mode)));
-    el('discoveryGames').innerHTML = '<p class="explore-note">正在寻找游戏…</p>';
+    modes.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.discovery === mode)));
+    sort.value = mode === 'achievements' ? 'ach_count' : 'reviews';
+    // 等新数据到达再翻牌，保留列表高度。加载中用户选择的排序优先。
+    stopCards();
+    grid.setAttribute('aria-busy', 'true');
+    grid.inert = true;
     try {
       const data = await json('/api/explore?mode=' + mode);
       if (token !== discoveryToken) return;
+      const swap = !!grid.querySelector('.explore-game');
+      if (swap) await foldCards(direction);
+      if (token !== discoveryToken) return;
       discovered = data.games;
-      metric = mode === 'achievements' ? 'ach_count' : 'reviews';
-      el('discoveryMetric').value = metric;
-      renderDiscovery();
+      grid.innerHTML = discovered.length ? cards(sortedGames()) : '<p class="explore-note">暂时没有符合条件的游戏。</p>';
+      if (swap) dealCards(direction);
     } catch (error) {
-      if (token === discoveryToken) el('discoveryGames').innerHTML = `<p>${esc(error.message)} <button class="text-button" data-retry="discovery">重试</button></p>`;
+      if (token === discoveryToken) {
+        discovered = [];
+        grid.innerHTML = `<p>${esc(error.message)} <button class="text-button" data-retry="discovery">重试</button></p>`;
+      }
+    } finally {
+      if (token === discoveryToken) {
+        grid.inert = false;
+        grid.setAttribute('aria-busy', 'false');
+      }
     }
   }
 
@@ -257,7 +277,9 @@ import { escapeHtml, lookup, switchView } from './core.js';
 
   // 复用单款详情的三个折叠块，入口与路由只有一份。
   for (const key of ['achCard','infoCard','resultCard']) el('gameDetailMount').appendChild(el(key));
-  el('discoveryMetric').addEventListener('change', event => { metric = event.target.value; renderDiscovery(); });
+  sort.addEventListener('change', () => {
+    if (!grid.inert && discovered.length) rankCards(sortedGames());
+  });
   el('exploreSearch').addEventListener('submit', search);
   el('exploreInput').addEventListener('input', () => {
     if (!el('exploreInput').value) showResults(false);

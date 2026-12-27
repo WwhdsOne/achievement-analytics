@@ -6,6 +6,15 @@ try { muted = localStorage.getItem(key) === '1'; } catch {}
 
 let context, bytes, recording, ready, generation = 0;
 const sources = new Set();
+const strikes = new Set();
+let strikeId = 0;
+
+function silence() {
+  stopEffects();
+  strikeId++;
+  for (const source of strikes) source.stop();
+  strikes.clear();
+}
 
 /** 停止当前转场并撤销仍在等待下载或尚未到点的声音。 */
 export function stopEffects() {
@@ -15,7 +24,7 @@ export function stopEffects() {
 }
 
 function sync() {
-  if (muted) stopEffects();
+  if (muted) silence();
   button.setAttribute('aria-pressed', String(muted));
   button.title = muted ? '取消全局静音' : '全局静音';
   window.dispatchEvent(new Event('achievement:sound'));
@@ -48,43 +57,53 @@ function prepare() {
   } catch { /* 浏览器不支持 Web Audio 时保留静音操作。 */ }
 }
 
-// hashchange 和视图过渡回调晚于浏览器认可的触摸手势。
-document.addEventListener('click', event => {
-  if (event.target.closest('a[href^="#"], #themeToggle')) prepare();
+// 视图过渡和系统选择器返回时可能已离开用户手势。
+document.getElementById('themeToggle').addEventListener('click', prepare);
+document.addEventListener('pointerup', event => {
+  if (event.target.closest('select')) prepare();
 }, true);
 window.addEventListener('storage', event => {
   if (event.key !== key && event.key !== null) return;
   muted = event.newValue === '1';
   sync();
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopEffects(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) silence(); });
 button.onclick = () => {
   toggleMute();
-  if (!muted) {
-    prepare();
-    play([[0, 0, .076, .23]]);
-  }
+  if (!muted) pressSound(false);
 };
 sync();
 
-// console.mp3 各片段的播放延迟、录音起点、长度（秒）和增益。
-async function play(cues) {
+// console.mp3 各片段的播放延迟、录音起点、长度（秒）、增益和变速倍率。
+async function play(cues, group = sources) {
   if (!recording || muted || document.hidden) return;
-  const token = generation, start = performance.now();
+  const token = group === strikes ? strikeId : generation, start = performance.now();
   const [buffer] = await Promise.all([recording,ready]);
-  if (!buffer || token !== generation || context.state !== 'running') return;
+  if (!buffer || muted || document.hidden || context.state !== 'running') return;
+  if (token !== (group === strikes ? strikeId : generation)) return;
   const elapsed = (performance.now() - start) / 1000;
-  for (const [delay, offset, length, volume] of cues) {
+  for (const [delay, offset, length, volume, rate = 1] of cues) {
     // 跳过已经错过的扣合点，避免慢网下多个锁扣同时播放。
     if (elapsed > delay + (length > .5 ? .38 : .075)) continue;
     const source = context.createBufferSource(), gain = context.createGain();
     source.buffer = buffer;
+    source.playbackRate.value = rate;
     gain.gain.value = volume;
     source.connect(gain).connect(context.destination);
-    sources.add(source);
-    source.onended = () => sources.delete(source);
+    group.add(source);
+    source.onended = () => group.delete(source);
     source.start(context.currentTime + Math.max(0, delay - elapsed), offset, length);
   }
+}
+
+/** 用短弹片和低音锁扣叠出按键声。切换页面只打断转场，静音时再一并停止按键。 */
+export function pressSound(heavy) {
+  if (muted) return;
+  prepare();
+  strikeId++;
+  play(heavy
+    ? [[0, .1, .12, .26, .92], [.042, .25, .21, .29, .8]]
+    : [[0, 0, .076, .28, 1.12], [.036, .1, .12, .19, .86]], strikes);
 }
 
 /** 光圈展开时白天上扬、夜间下沉。 */

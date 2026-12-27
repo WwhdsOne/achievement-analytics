@@ -181,16 +181,26 @@ def main() -> None:
             check_overflow(page)
             page.screenshot(path=str(output / f"{label}-explore.png"), full_page=True)
 
-            before = page.locator("#discoveryGames [data-game]").evaluate_all(
-                "nodes => nodes.map(n => n.dataset.game).sort()"
-            )
+            grid = page.locator("#discoveryGames")
+            page.locator("#exploreTabDiscover").evaluate("e => e.scrollIntoView()")
+            grid.evaluate("el => window.originalCards = Array.from(el.children)")
             page.locator("#discoveryMetric").select_option("ach_count")
-            after = page.locator("#discoveryGames [data-game]").evaluate_all(
-                "nodes => nodes.map(n => n.dataset.game).sort()"
-            )
-            assert before == after
+            assert grid.evaluate("""el => {
+                const counts = Array.from(el.querySelectorAll('.game-card-numbers > :last-child strong'),
+                    e => Number(e.textContent.replaceAll(',', '')));
+                return originalCards.every(node => node.parentNode === el)
+                    && counts.length === originalCards.length
+                    && counts.every((value,i) => !i || value <= counts[i-1]);
+            }""")
+            expect(grid).to_have_attribute("data-metric", "ach_count")
+            expect(grid.locator(".game-card-numbers > :last-child").first).to_be_visible()
+            check_overflow(page)
             for mode in ("free", "achievements", "popular"):
                 page.locator(f'[data-discovery="{mode}"]').click()
+                expect(grid).to_have_attribute("aria-busy", "false", timeout=30000)
+                expect(grid).to_have_attribute(
+                    "data-metric", "ach_count" if mode == "achievements" else "reviews"
+                )
                 expect(
                     page.locator("#discoveryGames .explore-game").first
                 ).to_be_visible(timeout=30000)

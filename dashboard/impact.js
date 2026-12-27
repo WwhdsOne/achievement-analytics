@@ -1,3 +1,14 @@
+import { pressSound } from './ui-audio.js';
+
+function control(event) {
+  const target = event.composedPath()[0];
+  const button = target.closest?.('button,a[href],summary,select,[role="button"],input:is([type=button],[type=submit])')
+    || target.closest?.('.sortie')?.querySelector('#launchGame');
+  if (button && !button.matches(':disabled,[aria-disabled=true],[aria-busy=true]')) return button;
+}
+
+const heavy = '#launchGame,#arcadeBtn,#play,#fire,#boost,#missile,#lock,.data-download-link,#exploreSearchBtn,#randomGame';
+
 // 顶层光圈独立于按钮，避免被卡片和圆角按钮的 overflow 裁掉。
 function shockwave(layer, x, y, diameter, color, strong) {
   const pulse = layer.ownerDocument.createElement('span');
@@ -63,15 +74,13 @@ export function enableImpact(doc) {
     springs.set(button, spring);
   }
   function push(event, key) {
-    const target = event.composedPath()[0];
-    const button = target.closest?.('button,a[href],summary,select,[role="button"],input:is([type=button],[type=submit])')
-      || target.closest?.('.sortie')?.querySelector('#launchGame');
-    if (!button || button.matches(':disabled,[aria-disabled=true],[aria-busy=true]')) return;
+    const button = control(event);
+    if (!button) return;
     const rect = button.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     release(key, true);
     springs.get(button)?.cancel();
-    const strong = button.matches('#launchGame,#arcadeBtn,#play,#fire,#boost,#missile,#lock,.data-download-link');
+    const strong = button.matches(heavy);
     const light = doc.documentElement.dataset.theme === 'light' && button.getRootNode() === doc;
     const color = button.matches('#launchGame,#arcadeBtn,#fire,#missile')
       ? (light ? '#ed781a' : '#ffab42') : (light ? '#1778fa' : '#58eaff');
@@ -97,6 +106,15 @@ export function enableImpact(doc) {
     if (button.localName === 'select') release(key);
   }
   const capture = {capture:true, passive:true};
+  // 触屏滑动也会按下按钮，等浏览器确认点击再发声。原生选择器在选定时反馈。
+  doc.addEventListener('click', event => {
+    const button = control(event);
+    if (!button || button.matches('select,#muteToggle,#audio,#themeToggle,#fire,#missile')) return;
+    pressSound(button.matches(heavy));
+  }, capture);
+  doc.addEventListener('change', event => {
+    if (control(event)?.matches('select')) pressSound(false);
+  }, capture);
   doc.addEventListener('pointerdown', e => { if (e.button===0) push(e,e.pointerId); }, capture);
   doc.addEventListener('pointerup', e => {
     if (!holds.has(e.pointerId)) return;

@@ -171,6 +171,8 @@ uv run --with playwright python scripts/check_dashboard_browser.py --url http://
 
 打开 `/#research/recommendation`，使用标签切换类型潮流、画像聚类、可解释推荐、实际完成曲线和口碑预测。Go 通过 `dashboard/.env` 的 `RECOMMENDATION_HOST` 与 `RECOMMENDATION_PORT` 选择上游，也可以用 `--recommendation-url` 临时覆盖。线上使用 Rust 服务，监听 `127.0.0.1:8606`。本地仍可运行 `uv run python result/ZZY/dashboard_service.py` 使用 Python 版本，默认端口 8605。详见 [研究面板](../dashboard/RESEARCH.md) 和 [Rust 推荐服务](../result/ZZY/rust-recommendation/README.md)。
 
+「发现游戏」切换热门、成就丰富或免费游戏时，旧卡片在新结果到达后翻转退场。右侧按评价数量、好评率或成就数量排序只调整现有卡片的位置。加载期间也可以修改排序，手机端会显示当前排序指标。
+
 首页「多节点并行抢任务」用三个示例节点演示分批领取、写回与到期接手。七个阶段每秒推进一步，发光数据包表示传输方向，橙色逆向流表示租约到期后释放任务。动画可暂停和重播。开启系统的减少动态效果后，点播放按钮才开始。实际进度见「队列总览」。
 
 **主题切换**。首次打开面板默认白天模式，点导航栏的日月按钮切换。偏好保存在当前浏览器的 `atlas-theme`，同一站点的其他标签页会同步。禁用站点存储时只对当前页面生效。战斗座舱保持深色，研究页嵌入的原始报告保留各自配色。
@@ -183,7 +185,7 @@ uv run --with playwright python scripts/check_dashboard_browser.py --url http://
 - 按住鼠标左键或空格发射机炮。右键或 R 跟踪目标，瞄准框变橙后按 F 发射导弹。
 - 触屏用左侧摇杆转向，按住「加力」或「机炮」，轻点「锁定」，瞄准框变橙后点「导弹」。
 - 导航栏和驾驶舱的扬声器控制同一套全局静音，驾驶舱中也可按 M。设置在当前浏览器内保存，并在同站点标签页间同步。以前关闭过游戏声音的用户会沿用静音设置。
-- 开启声音时预取约 24 KB 的界面音效，首次操作后播放。日夜切换有上扬和下沉两种声音，主导航与研究专题在部件落位时播放机械扣合声。开启「减少动态效果」后跳过转场及其声音。游戏音频只在开启声音并出击时加载，暂停或退出会停止播放。
+- 开启声音时预取约 24 KB 的界面音效，首次操作后播放。普通按钮和链接有机械按键声，搜索、随机探索等操作使用更重的锁扣声。滑动页面不会触发按键声。日夜切换有上扬和下沉两种声音，主导航与研究专题在部件落位时播放机械扣合声。开启「减少动态效果」后跳过转场及其声音。游戏音频只在开启声音并出击时加载，暂停或退出会停止播放。
 - P 暂停或继续，Esc 退出。也可用右上角按钮。窗口失焦会自动暂停，最高分保存在本机浏览器。
 
 地球贴图来自 NASA Goddard Space Flight Center 的 [Blue Marble（2002）](https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/)，由 Reto Stöckli 和 Robert Simmon 制作，取自 [three.js r180 镜像](https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/textures/land_ocean_ice_cloud_2048.jpg)。

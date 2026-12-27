@@ -217,10 +217,23 @@ html:has(#achievement-arcade[open]) { overflow:hidden; }
 .discovery-actions { margin-left:auto; }
 .discovery-actions button,.discovery-sort { border:1px solid #2c3b55; border-radius:9px; background:#0f172b; color:#c4d2ed; }
 .discovery-sort { position:relative; padding:10px 12px; gap:7px; }
+.discovery-sort:focus-within { border-color:var(--accent); }
 .discovery-sort select { padding:0 19px 0 0; background:transparent; border:none; appearance:none; color:inherit; }
 .discovery-sort option { color:var(--INK); background:var(--PAPER); }
 .discovery-sort svg:last-child { position:absolute; right:10px; pointer-events:none; }
 .game-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px; }
+#exploreTabDiscover { min-height:calc(100svh - var(--nav) - 110px); }
+#discoveryGames { position:relative; isolation:isolate; overflow:clip; overflow-clip-margin:14px; }
+#discoveryGames[aria-busy=true] { cursor:progress; }
+#discoveryGames[aria-busy=true]::before {
+  content:""; position:absolute; inset:-9px 0 auto; height:2px; border-radius:2px;
+  background:linear-gradient(90deg,transparent 20%,var(--accent),transparent 80%) 0 0 / 50% 100%;
+  animation:seek .8s linear infinite;
+}
+@keyframes seek { to { background-position:100% 0; } }
+#discoveryGames[data-metric=reviews] .game-card-numbers > :first-child span,
+#discoveryGames[data-metric=approval] .game-card-numbers > :nth-child(2) span,
+#discoveryGames[data-metric=ach_count] .game-card-numbers > :last-child span { color:var(--accent); font-weight:650; }
 .explore-game { border-radius:15px; border:1px solid var(--GRID); min-width:0; overflow:hidden; background:linear-gradient(135deg,#14203a,#0e1629); transition:transform .22s,border-color .22s; }
 .explore-game:hover,.explore-game:focus-within { border-color:#699edf; transform:translateY(-4px); }
 #viewAnalysis .game-card-cover { width:100%; border-radius:0; }
@@ -349,8 +362,8 @@ html:has(#achievement-arcade[open]) { overflow:hidden; }
   .game-card-numbers strong { font-size:12px; }
   .game-card-numbers span { font-size:10px; }
   .game-card-numbers > div:last-child { display:none; }
-  #exploreTabDiscover:has([data-discovery=achievements][aria-pressed=true]) .game-card-numbers > div:first-child { display:none; }
-  #exploreTabDiscover:has([data-discovery=achievements][aria-pressed=true]) .game-card-numbers > div:last-child { display:block; order:-1; }
+  #discoveryGames[data-metric=ach_count] .game-card-numbers > div:first-child { display:none; }
+  #discoveryGames[data-metric=ach_count] .game-card-numbers > div:last-child { display:block; order:-1; }
   .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .card { padding:18px 14px; }
   .kpi .v { font-size:clamp(20px,6.1vw,28px); }
