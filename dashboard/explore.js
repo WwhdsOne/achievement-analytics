@@ -1,4 +1,5 @@
 import { escapeHtml, lookup, switchView } from './core.js';
+import { revealGame, settle } from './motion.js';
 import { foldCards, dealCards, rankCards, stopCards } from './discovery-motion.js';
 /* 一个入口串起发现、搜索、详情与对比；不依赖分析报告。 */
 (() => {
@@ -15,6 +16,7 @@ import { foldCards, dealCards, rankCards, stopCards } from './discovery-motion.j
   const payment = game => game.is_free === true ? '免费' : game.is_free === false ? '付费' : '—';
   const cache = new Map();
   let started = false, discoveryToken = 0, searchToken = 0, gameToken = 0, lastGame = null;
+  let returnTo, loadingTimer;
   let discovered = [], mode = 'popular';
   const grid = el('discoveryGames'), sort = el('discoveryMetric');
 
@@ -28,6 +30,7 @@ import { foldCards, dealCards, rankCards, stopCards } from './discovery-motion.j
   function message(text) { el('exploreMessage').textContent = text; }
 
   function showResults(active) {
+    returnTo = null;
     el('exploreTabSearch').classList.toggle('hidden', !active);
     el('exploreTabDiscover').classList.toggle('hidden', active);
     if (!active) {
@@ -223,33 +226,55 @@ import { foldCards, dealCards, rankCards, stopCards } from './discovery-motion.j
     el('gameStory').innerHTML = html;
   }
 
-  async function selectGame(id) {
-    lastGame = id;
-    const token = ++gameToken;
-    el('appidInput').value = id;
-    el('gameStory').classList.remove('hidden');
-    el('gameStory').innerHTML = '<p class="explore-note loading-story">正在读取游戏详情…</p>';
-    for (const key of ['resultCard','infoCard','achCard']) el(key).classList.add('hidden');
-    el('gameStory').scrollIntoView({block:'start'});
-    try {
-      const data = await bundle(id);
-      if (token !== gameToken) return;
-      renderStory(data);
-      await lookup(id, data.d);
-    } catch (error) {
-      if (token !== gameToken) return;
-      el('gameStory').innerHTML = `<p class="explore-note">${esc(error.message)} <button class="text-button" data-retry="game">重试</button></p>`;
-    }
-    if (token === gameToken) {
-      el('gameStory').insertAdjacentHTML('afterbegin','<a class="return-games" href="#explore">← 返回游戏探索</a>');
-    }
+  function clearLoading() {
+    clearTimeout(loadingTimer);
+    el('gameLoading').textContent = '';
   }
 
-  function navigate(id) {
+  async function selectGame(id, button) {
+    clearLoading();
+    lastGame = id;
+    const token = ++gameToken;
+    const hash = location.hash;
+    const current = () => token === gameToken && location.hash === hash;
+    const card = button?.closest('.explore-game, .rec-candidate');
+    const source = card?.querySelector('.game-cover, .rec-cover') || button?.closest('.rec-cover');
+    // 卡片按下时有位移，用稳定的列表容器记录返回位置。
+    const list = button?.closest('#discoveryGames, #searchResults');
+    if (list) returnTo = {button, list, top:list.getBoundingClientRect().top};
+    loadingTimer = setTimeout(() => { el('gameLoading').textContent = '正在读取游戏详情…'; }, 240);
+    let data, failure;
+    try { data = await bundle(id); }
+    catch (error) { failure = error; }
+    if (!current()) return;
+    clearLoading();
+    revealGame(failure ? null : source, () => {
+      if (!current()) return;
+      switchView('analysis');
+      el('appidInput').value = id;
+      const story = el('gameStory');
+      try {
+        if (failure) throw failure;
+        renderStory(data);
+        lookup(id, data.d);
+      } catch (error) {
+        story.innerHTML = `<p class="explore-note">${esc(error.message)} <button class="text-button" data-retry="game">重试</button></p>`;
+        for (const key of ['resultCard','infoCard','achCard']) el(key).classList.add('hidden');
+      }
+      story.insertAdjacentHTML('afterbegin','<a class="return-games" href="#explore">← 返回游戏探索</a>');
+      story.classList.remove('hidden');
+      story.scrollIntoView({block:'start', behavior:'instant'});
+      story.firstElementChild.focus({preventScroll:true});
+      return story;
+    });
+  }
+
+  function navigate(id, button) {
     ++searchToken;
+    if (!button || button.closest('#viewResearch')) returnTo = null;
     const hash = '#explore/game/' + id;
-    if (location.hash === hash) selectGame(id);
-    else location.hash = hash;
+    if (location.hash !== hash) history.pushState(null, '', hash);
+    selectGame(id, button);
   }
 
   function open() {
@@ -259,19 +284,29 @@ import { foldCards, dealCards, rankCards, stopCards } from './discovery-motion.j
   }
 
   function route() {
+    clearLoading();
     const hash = location.hash;
+    if (lastGame) {
+      settle();
+      lastGame = null;
+    }
     if (/^#research(?:\/|$)/.test(hash)) { ++gameToken; switchView('research'); return; }
     if (hash === '#cloud') { location.hash = '#overview'; return; }
     if (hash === '#queue' || hash === '#overview' || hash === '#download') { ++gameToken; switchView(hash.slice(1)); return; }
     if (!/^#explore(?:\/game\/[1-9]\d*)?$/.test(hash)) { history.replaceState(null, '', '#explore'); }
-    switchView('analysis');
     const match = hash.match(/^#explore\/game\/([1-9]\d*)$/);
     if (match) selectGame(Number(match[1]));
     else {
-      ++gameToken; lastGame = null;
+      switchView('analysis');
+      ++gameToken;
       el('gameStory').classList.add('hidden');
       for (const key of ['resultCard','infoCard','achCard']) el(key).classList.add('hidden');
-      window.scrollTo(0,0);
+      if (returnTo?.button.getClientRects().length) {
+        const {button, list, top} = returnTo;
+        window.scrollBy(0, list.getBoundingClientRect().top - top);
+        button.focus({preventScroll:true});
+      } else window.scrollTo(0,0);
+      returnTo = null;
     }
   }
 
@@ -285,10 +320,16 @@ import { foldCards, dealCards, rankCards, stopCards } from './discovery-motion.j
     if (!el('exploreInput').value) showResults(false);
   });
   el('randomGame').addEventListener('click', random);
+  el('viewResearch').addEventListener('click', event => {
+    const link = event.target.closest('a[href^="#explore/game/"]');
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigate(Number(link.hash.split('/').pop()), link);
+  });
   el('viewAnalysis').addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
-    if (button.dataset.game) navigate(Number(button.dataset.game));
+    if (button.dataset.game) navigate(Number(button.dataset.game), button);
     if (button.dataset.exploreTab === 'discover') {
       showResults(false);
       if (lastGame) location.hash = '#explore';

@@ -205,7 +205,11 @@ html:has(#achievement-arcade[open]) { overflow:hidden; }
 #exploreMessage:empty { margin:0; }
 #gameStory,#searchResults { scroll-margin-top:0; }
 .return-games { display:inline-block; margin:12px 0; }
-.loading-story { min-height:65vh; }
+#gameLoading:not(:empty) {
+  position:fixed; z-index:21; bottom:max(24px,env(safe-area-inset-bottom)); left:50%; translate:-50%;
+  padding:9px 18px; border:1px solid var(--accent); border-radius:24px; pointer-events:none;
+  background:var(--PAPER); color:var(--INK); box-shadow:0 6px 24px #07112833; font-size:14px;
+}
 .discovery-tools,.discovery-actions,.discovery-sort,.discovery-tabs { display:flex; align-items:center; gap:10px; }
 .discovery-tools { padding:20px 0 22px; gap:30px; flex-wrap:wrap; }
 .discovery-tools h2 { display:flex; align-items:center; gap:9px; margin:0; font-size:24px; }

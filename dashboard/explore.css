@@ -66,7 +66,6 @@
 .achievement-pages { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; font-size:11px; margin:20px 0 0; color:var(--L3); }
 .achievement-pages button { border:1px solid var(--FAINT); background:transparent; color:var(--INK); padding:7px 10px; border-radius:4px; }
 .explore-footer { border-top:1px solid var(--FAINT); color:var(--L3); font-size:11px; line-height:1.9; padding:20px 0; }
-.loading-story { padding:40px 20px; }
 /* 数据全景：整库规模与五个可直接阅读的统计切面。 */
 .overview-totals { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:24px; padding:32px 0; border-bottom:1px solid var(--FAINT); }
 .overview-stat > span { font-size:12px; color:var(--L3); }

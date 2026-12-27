@@ -49,7 +49,7 @@ function switchView(v) {
     if (!location.hash.startsWith('#research/')) location.hash = '#research/recommendation';
     if (window.Research) window.Research.open(wasResearch);
   } else if (v !== 'analysis' && location.hash !== '#' + v) location.hash = v;
-  if (previous && previous !== current) assemble(previous, current);
+  if (previous && previous !== current && !location.hash.startsWith('#explore/game/')) assemble(previous, current);
 }
 
 function cloudNote(boxId, msg) {
@@ -245,8 +245,7 @@ let currentSort = 'pct';
 let achievementPage = 0;
 const achievementPageSize = 50;
 
-async function lookup(appid, data) {
-  const d = data || await (await fetch('/api/game?appid=' + appid)).json();
+function lookup(appid, d) {
   $('resultCard').classList.remove('hidden');
   if (d.error) {
     $('gname').textContent = `未收录 · appid ${appid}`;

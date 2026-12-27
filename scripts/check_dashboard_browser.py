@@ -210,11 +210,27 @@ def main() -> None:
             expect(
                 page.locator('#searchResults .game-card-cover[data-game="367520"]')
             ).to_be_visible(timeout=30000)
-            page.locator('#searchResults .game-card-cover[data-game="367520"]').click()
+            # 记录浏览器实际收到的入场顺序，避免依赖截图时机。
+            page.evaluate("""() => {
+                const animate = Element.prototype.animate;
+                window.arrivals = [];
+                window.details = [];
+                Element.prototype.animate = function(frames, opts) {
+                    if (opts?.id === 'assemble') arrivals.push(opts.delay);
+                    if (opts?.id === 'detail') details.push(opts.delay);
+                    return animate.call(this, frames, opts);
+                };
+            }""")
+            cover = page.locator('#searchResults .game-card-cover[data-game="367520"]')
+            cover.click()
             expect(page.locator(".game-story-header")).to_be_visible(timeout=30000)
             expect(page.locator(".game-story-header .explore-eyebrow")).to_contain_text(
                 "367520"
             )
+            delays = page.evaluate("details")
+            assert len(delays) >= 4 and sorted(set(delays)) == delays
+            page.wait_for_function("""() => !document.documentElement.classList.contains('opening-game')
+                && !document.getAnimations().some(a => a.id === 'detail')""")
             expect(page.locator(".tag-votes")).to_be_visible()
             expect(page.locator(".game-story-cover")).to_have_attribute(
                 "href", "https://store.steampowered.com/app/367520/"
@@ -268,6 +284,9 @@ def main() -> None:
             check_overflow(page)
             page.screenshot(path=str(output / f"{label}-game.png"), full_page=True)
 
+            page.locator(".return-games").click()
+            expect(cover).to_be_focused()
+            expect(cover).to_be_in_viewport()
             if label == "desktop":
                 lookup_game(page, "664290", 664290)
                 page.locator("#achCard summary").click()
@@ -281,15 +300,6 @@ def main() -> None:
             page.wait_for_function("!document.getElementById('randomGame').disabled")
             expect(page.locator(".game-story-header")).to_be_visible(timeout=30000)
             assert page.url.split("#")[-1].startswith("explore/game/")
-            # 记录浏览器实际收到的入场顺序，避免依赖截图时机。
-            page.evaluate("""() => {
-                const animate = Element.prototype.animate;
-                window.arrivals = [];
-                Element.prototype.animate = function(frames, opts) {
-                    if (opts?.id === 'assemble') arrivals.push(opts.delay);
-                    return animate.call(this, frames, opts);
-                };
-            }""")
             for tab, view in (
                 ("tabQueue", "viewQueue"),
                 ("tabCloud", "viewCloud"),

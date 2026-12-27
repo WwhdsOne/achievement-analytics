@@ -5,11 +5,13 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let transition;
 const flights = new Set();
 
-// 仅取消本站的转场，保留按钮反馈、座舱和页面内的持续动画。
-function settle() {
+/** 仅取消本站的转场，保留按钮反馈、座舱和页面内的持续动画。 */
+export function settle() {
   stopEffects();
   transition?.skipTransition();
   transition = null;
+  root.classList.remove('opening-game');
+  document.querySelector('[data-moving-cover]')?.removeAttribute('data-moving-cover');
   document.querySelector('.theme-halo')?.remove();
   for (const flight of flights) {
     flight.effect.target.classList.remove('docking');
@@ -61,6 +63,47 @@ export function revealTheme(event, apply) {
   wave.finished.then(() => {
     halo.remove();
     if (transition === wave) transition = null;
+  });
+}
+
+/** 只共享被选中的封面，页面在两帧之间完成换图、定位和焦点转移。 */
+export function revealGame(source, update) {
+  settle();
+  if (reduced.matches) return update();
+  const box = source?.getBoundingClientRect();
+  const shared = document.startViewTransition && box?.width && box.bottom > 0 && box.top < innerHeight;
+  const show = () => {
+    source?.removeAttribute('data-moving-cover');
+    const story = update();
+    if (!story || reduced.matches || (shared && !root.classList.contains('opening-game'))) return;
+    const parts = '.return-games, .game-story-heading, .game-actions, .game-stat-grid > *, .game-story-section, :scope > p';
+    const pieces = [...story.querySelectorAll(parts)].filter(node => node.getBoundingClientRect().top < innerHeight);
+    const cover = story.querySelector('.game-story-cover');
+    if (cover && !shared) pieces.unshift(cover);
+    if (cover && shared) cover.setAttribute('data-moving-cover', '');
+    const lead = shared ? 140 : 40, step = 34, duration = innerWidth < 680 ? 315 : 370;
+    pieces.forEach((node, i) => {
+      const flight = node.animate([
+        {opacity:0, transform:'perspective(800px) translateY(28px) rotateX(-16deg) scale(.96)'},
+        {opacity:1, transform:'translateY(-2px)', offset:.8},
+        {opacity:1, transform:'none'}
+      ], {id:'detail', duration, delay:lead+i*step, easing:'cubic-bezier(.2,.65,.26,1)', fill:'backwards'});
+      flights.add(flight);
+      flight.onfinish = () => flights.delete(flight);
+    });
+    if (cover) latch(pieces.length, duration+lead/.65, step);
+  };
+  if (!shared) return show();
+  root.classList.add('opening-game');
+  source.setAttribute('data-moving-cover', '');
+  const wave = document.startViewTransition(show);
+  transition = wave;
+  wave.ready.catch(() => {}); // 浏览器跳过截图也会执行 show，内容无需重绘。
+  wave.finished.then(() => {
+    if (transition !== wave) return;
+    root.classList.remove('opening-game');
+    document.querySelector('[data-moving-cover]')?.removeAttribute('data-moving-cover');
+    transition = null;
   });
 }
 

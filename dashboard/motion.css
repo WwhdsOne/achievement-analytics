@@ -28,6 +28,19 @@
   animation:wavefront var(--sweep) both;
 }
 ::view-transition-new(halo) { animation:none; }
+/* 封面独立移动，列表短暂淡出，让出标题和数据的入场空间。 */
+.opening-game [data-moving-cover] { view-transition-name:game-art; }
+.opening-game::view-transition-new(root) { animation:none; }
+.opening-game::view-transition-old(root) { z-index:1; animation:leave-list 190ms ease-out both; }
+.opening-game::view-transition-group(game-art) {
+  z-index:2;
+  animation-duration:470ms; animation-timing-function:cubic-bezier(.2,.78,.2,1);
+}
+.opening-game::view-transition-image-pair(game-art) { overflow:clip; border-radius:9px; animation:lift-cover 470ms ease-out; }
+@keyframes lift-cover {
+  35% { box-shadow:0 14px 36px #07112844, 0 0 0 2px var(--accent), 0 0 28px var(--accent); }
+}
+@keyframes leave-list { to { opacity:0; } }
 @keyframes wavefront {
   from { transform:scale(0); opacity:.95; }
   70% { opacity:.78; }
