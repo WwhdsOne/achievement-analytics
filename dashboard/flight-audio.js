@@ -1,19 +1,19 @@
+import { muted, toggleMute } from './ui-audio.js';
+
 // cockpit.mp3 中的起点（秒）、片段长度和相对增益。机炮按一次双管齐射触发。
 const cues = {
   gun: [0, .32, .39], blast: [.4, 1.8, .53], lock: [2.3, .33, .36],
   missile: [2.7, 1.15, .65], shield: [4, .37, .4],
 };
-const preference = 'starfleet-muted';
 
 /** 用一个音频上下文混合当前座舱的事件声与引擎声，退出后释放。 */
 export function flightAudio(url, button) {
-  let ctx, buffer, engine, muted = false, flying = false, closed = false;
+  let ctx, buffer, engine, flying = false, closed = false;
   const sources = new Set();
   const pending = new AbortController();
-  try { muted = localStorage.getItem(preference) === '1'; } catch {}
   function label() {
     button.setAttribute('aria-pressed', String(!muted));
-    button.title = (muted ? '开启音效' : '静音') + ' (M)';
+    button.title = (muted ? '开启全局音效' : '全局静音') + ' (M)';
   }
   function stop() {
     for (const source of sources) source.stop();
@@ -61,13 +61,12 @@ export function flightAudio(url, button) {
     } catch { unavailable(); }
   }
   label();
-  button.onclick = () => {
-    muted = !muted;
-    try { localStorage.setItem(preference, muted ? '1' : '0'); } catch {}
+  button.onclick = toggleMute;
+  window.addEventListener('achievement:sound', () => {
     label();
     if (muted) stop();
-    else enable();
-  };
+    else if (flying) enable();
+  }, {signal:pending.signal});
   return {
     mode(next) {
       flying = next === 'play';

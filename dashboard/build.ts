@@ -12,7 +12,7 @@ const build = await Bun.build({
 if (!build.success) throw new AggregateError(build.logs, '前端构建失败');
 await rm('dist', {recursive:true, force:true});
 let html = await Bun.file('index.html').text();
-for (const asset of ['trophy.webp', 'earth.jpg', 'starfleet.webp', 'starfleet-day.webp', 'cockpit.mp3']) {
+for (const asset of ['trophy.webp', 'earth.jpg', 'starfleet.webp', 'starfleet-day.webp', 'cockpit.mp3', 'console.mp3']) {
   const bytes = await Bun.file(asset).bytes();
   const name = asset.replace('.', '-' + Bun.hash(bytes).toString(36) + '.');
   await Bun.write('dist/' + name, bytes);

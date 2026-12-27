@@ -124,7 +124,7 @@ export function open(earthURL,soundURL) {
       <button id="fire">机炮</button>
     </div>
     <div class="chrome">
-      <button id="audio" aria-label="游戏音效"><svg viewBox="0 0 24 24" aria-hidden="true">
+      <button id="audio" aria-label="全局音效"><svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M3 9h4l5-4v14l-5-4H3z"/><path class="on" d="M16 8q4 4 0 8M19 5q7 7 0 14"/>
         <path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button>
       <button id="pause" aria-label="暂停" title="暂停 (P)">${icon('M8 5V19M16 5V19')}</button>

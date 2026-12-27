@@ -45,6 +45,13 @@ input,select { font:inherit; }
 .brand { display:flex; align-items:center; gap:10px; font-size:21px; font-weight:750; letter-spacing:.045em; }
 .brand svg { width:37px; height:37px; filter:drop-shadow(0 0 9px #538cff4d); }
 .mast-tools { display:flex; gap:14px; align-items:center; }
+#muteToggle {
+  width:42px; height:42px; flex:none; border:1px solid var(--GRID); border-radius:50%;
+  background:var(--PAPER); color:var(--accent); box-shadow:0 2px 4px #12204e10;
+}
+#muteToggle svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+#muteToggle[aria-pressed=true] { color:var(--L3); }
+#muteToggle[aria-pressed=true] .audible,#muteToggle[aria-pressed=false] .silent { display:none; }
 #themeToggle {
   position:relative; height:42px; padding:0 6px; gap:4px; border-radius:24px;
   background:var(--PAPER); color:var(--L3); border:1px solid var(--GRID); box-shadow:inset 0 1px 4px #0001;
@@ -256,7 +263,8 @@ html:has(#achievement-arcade[open]) { overflow:hidden; }
   .discovery-tools { gap:16px; }
   .discovery-actions button,.discovery-tabs button { padding:9px 10px; }
 }
-@media (min-width:781px) and (max-width:865px), (max-width:414px) {
+@media (min-width:781px) and (max-width:960px), (max-width:450px) {
+  #muteToggle { width:40px; height:40px; }
   #themeToggle { border-radius:50%; width:40px; height:40px; padding:0; }
   #themeToggle:before { display:none; }
   [data-theme=light] #themeToggle svg:first-child,[data-theme=dark] #themeToggle svg:last-child { display:none; }
@@ -351,10 +359,14 @@ html:has(#achievement-arcade[open]) { overflow:hidden; }
   .row .counts { grid-column:1/-1; text-align:left; }
   .section-heading { flex-wrap:wrap; gap:8px; }
 }
-@media (max-width:360px) {
+@media (min-width:781px) and (max-width:865px), (max-width:385px) {
   .mast .arcade-trigger small { display:none; }
   .mast .arcade-trigger { padding:7px 8px; gap:5px; }
   .mast-tools { gap:7px; }
+}
+@media (max-width:340px) {
+  .mast .arcade-trigger svg:first-child { display:none; }
+  .mast-tools { gap:5px; }
 }
 @media (max-width:400px) {
   .stats a { padding-left:2.5%; gap:4px; }

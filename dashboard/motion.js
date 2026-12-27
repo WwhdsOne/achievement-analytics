@@ -1,3 +1,5 @@
+import { latch, stopEffects, sweep } from './ui-audio.js';
+
 const root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let transition;
@@ -5,6 +7,7 @@ const flights = new Set();
 
 // 仅取消本站的转场，保留按钮反馈、座舱和页面内的持续动画。
 function settle() {
+  stopEffects();
   transition?.skipTransition();
   transition = null;
   document.querySelector('.theme-halo')?.remove();
@@ -45,6 +48,7 @@ export function revealTheme(event, apply) {
     halo.classList.add('solo');
     halo.onanimationend = halo.onanimationcancel = () => halo.remove();
     update();
+    sweep();
     return;
   }
   const wave = document.startViewTransition(() => {
@@ -53,7 +57,7 @@ export function revealTheme(event, apply) {
   });
   transition = wave;
   // 横竖屏变化和连续操作都可能让浏览器跳过截图，更新回调仍会执行。
-  wave.ready.catch(() => {});
+  wave.ready.then(() => { if (transition === wave) sweep(); }, () => {});
   wave.finished.then(() => {
     halo.remove();
     if (transition === wave) transition = null;
@@ -96,6 +100,7 @@ function flyIn(panel, selectors, direction) {
 
   const step = Math.min(62, 380 / Math.max(1, pieces.length - 1));
   const duration = width < 680 ? 435 : 510;
+  latch(pieces.length, duration, step);
   const pose = (x,y,angle,scale) => `translate3d(${x}px,${y}px,0) perspective(950px) rotateY(${angle}deg) rotateX(${angle*.28}deg) scale(${scale})`;
   pieces.forEach(({node, box}, i) => {
     const sign = (i % 2 ? -1 : 1) * direction;
