@@ -6,6 +6,7 @@
 @import "./retention.css";
 @import "./harvest.css";
 @import "./daylight.css";
+@import "./motion.css";
 
 :root {
   --INK:#f3f6ff; --PAPER:#10192c; --L1:#e0eaff; --L2:#c0cfe9; --L3:#a2b2d0;
@@ -54,7 +55,7 @@ input,select { font:inherit; }
   background:#35558e; box-shadow:0 2px 5px #081d4d33; translate:34px; transition:translate .22s ease-out;
 }
 [data-theme=dark] #themeToggle svg:last-child { color:#fff; }
-.tabs { display:flex; align-self:stretch; gap:clamp(18px,3.2vw,52px); }
+.tabs { position:relative; display:flex; align-self:stretch; gap:clamp(18px,3.2vw,52px); }
 .mast .tab { display:grid; place-items:center; position:relative; font-size:15px; color:var(--L3); font-weight:550; }
 .tab:hover,.mast .tab.active,.quick button:hover,.stats a:hover { color:#fff; }
 .tab.active::after {

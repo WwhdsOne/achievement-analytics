@@ -1,4 +1,5 @@
 import { escapeHtml } from './core.js';
+import { assembleTopic } from './motion.js';
 /* 五个方向的成果目录；推荐结果直接使用 ZZY 原服务的排名与解释。 */
 (() => {
   'use strict';
@@ -92,11 +93,12 @@ import { escapeHtml } from './core.js';
     return data;
   }
 
-  function open() {
+  function open(wasResearch) {
     const id = location.hash.split('/')[1];
     const topic = topics.find(t => t.id === id);
     if (!topic) { location.hash = '#research/recommendation'; return; }
     if (active === topic.id) return;
+    const previous = topics.findIndex(t => t.id === active);
     active = topic.id;
     ++searchToken; ++recommendToken;
     searchAbort?.abort(); recommendAbort?.abort();
@@ -114,6 +116,7 @@ import { escapeHtml } from './core.js';
     } else if (active === 'reputation') {
       mountReputation();
     }
+    if (wasResearch && previous >= 0) assembleTopic($('researchContent'), topics.indexOf(topic) > previous ? 1 : -1);
   }
 
   /** 2026-10-22 的两次独立分析。差距按未舍入的比率计算，沿用原报告数值。 */

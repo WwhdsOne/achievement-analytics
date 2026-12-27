@@ -7,24 +7,33 @@ import './explore.js';
 import { showHarvest } from './harvest.js';
 import { enableImpact } from './impact.js';
 import { redrawTags } from './core.js';
+import { revealTheme } from './motion.js';
 
 const root = document.documentElement;
 const themeToggle = document.getElementById('themeToggle');
 function applyTheme(theme) {
   const dark = theme === 'dark';
+  // 仅在切换时用已加载的封面垫底，慢网下新图解码前也能看到战机。
+  if (root.dataset.theme !== theme && document.body.dataset.view === 'analysis') {
+    document.querySelector('.flight-art').style.setProperty('--previous-art', dark ? 'var(--day-art)' : 'var(--night-art)');
+  }
   root.dataset.theme = dark ? 'dark' : 'light';
   themeToggle.setAttribute('aria-checked', String(dark));
   themeToggle.title = dark ? '切换到白天模式' : '切换到夜间模式';
   document.querySelector('meta[name="theme-color"]').content = dark ? '#070b18' : '#f3f6fb';
   redrawTags();
 }
-applyTheme(root.dataset.theme);
-themeToggle.onclick = () => {
-  applyTheme(root.dataset.theme === 'light' ? 'dark' : 'light');
-  try { localStorage.setItem('atlas-theme', root.dataset.theme); } catch {}
+let theme = root.dataset.theme;
+applyTheme(theme);
+themeToggle.onclick = event => {
+  theme = theme === 'light' ? 'dark' : 'light';
+  try { localStorage.setItem('atlas-theme', theme); } catch {}
+  revealTheme(event, () => applyTheme(theme));
 };
 window.addEventListener('storage', event => {
-  if (event.key === 'atlas-theme' || event.key === null) applyTheme(event.newValue);
+  if (event.key !== 'atlas-theme' && event.key !== null) return;
+  theme = event.newValue === 'dark' ? 'dark' : 'light';
+  revealTheme(null, () => applyTheme(theme));
 });
 
 enableImpact(document);

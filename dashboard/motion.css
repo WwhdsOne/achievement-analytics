@@ -1,0 +1,81 @@
+:root {
+  --sweep:720ms cubic-bezier(.37,.04,.17,1);
+  --flare:#67e9ff;
+}
+:root[data-theme=light] { --flare:#ffbd54; }
+
+/* 日夜交界线和圆形裁切共享圆心、半径与缓动。 */
+::view-transition { pointer-events:none; }
+::view-transition-group(root), ::view-transition-old(root) { animation:none; }
+::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode:normal; }
+::view-transition-new(root) { animation:reveal var(--sweep) both; }
+@keyframes reveal {
+  from { clip-path:circle(0px at var(--ox) var(--oy)); }
+  to { clip-path:circle(var(--radius) at var(--ox) var(--oy)); }
+}
+.theme-halo {
+  position:fixed; pointer-events:none; z-index:99;
+  top:calc(var(--oy) - 160px); left:calc(var(--ox) - 160px); width:320px; height:320px;
+  view-transition-name:halo;
+  background:radial-gradient(closest-side,
+    transparent 88%, color-mix(in srgb,var(--flare) 30%,transparent) 92%, transparent 94%,
+    transparent 96%, var(--flare) 98.7%, white 99.6%, transparent);
+}
+.theme-halo.solo { animation:wavefront var(--sweep) both; }
+::view-transition-group(halo) {
+  position:fixed; pointer-events:none; z-index:99; top:calc(var(--oy) - 160px); left:calc(var(--ox) - 160px);
+  width:320px; height:320px; transform-origin:center;
+  animation:wavefront var(--sweep) both;
+}
+::view-transition-new(halo) { animation:none; }
+@keyframes wavefront {
+  from { transform:scale(0); opacity:.95; }
+  70% { opacity:.78; }
+  to { transform:scale(var(--zoom)); opacity:0; }
+}
+@media (max-width:680px) {
+  :root { --sweep:610ms cubic-bezier(.37,.04,.17,1); }
+}
+.research-intro > .research-kicker { display:inline-block; }
+body { overflow-x:clip; }
+#viewQueue > .fade, #viewCloud > .fade { animation:none; }
+
+@media (prefers-reduced-motion:no-preference) {
+  .docking { position:relative; }
+  .docking::after {
+    --line:linear-gradient(var(--accent) 0 0);
+    content:""; position:absolute; inset:-3px; z-index:1; pointer-events:none;
+    background:
+      var(--line) left top, var(--line) left top,
+      var(--line) right top, var(--line) right top,
+      var(--line) left bottom, var(--line) left bottom,
+      var(--line) right bottom, var(--line) right bottom;
+    background-size:14px 2px,2px 14px; background-repeat:no-repeat;
+    animation:lock-in 230ms var(--lock-in) ease-out both;
+  }
+  @keyframes lock-in {
+    0% { opacity:0; transform:scale(1.05,1.15); }
+    46% { opacity:.95; transform:scale(1); }
+    70% { opacity:.7; }
+    100% { opacity:0; transform:scale(1); }
+  }
+  .mast .tab.arriving.active::after {
+    animation:tab-slide 510ms cubic-bezier(.22,.7,.2,1) both;
+  }
+  .tab.arriving.active::before {
+    content:""; position:absolute; inset:5% -10% 0; pointer-events:none;
+    background:radial-gradient(ellipse farthest-side at 50% 100%,var(--accent),transparent);
+    animation:tab-glow 610ms ease-out both;
+  }
+  @keyframes tab-slide {
+    from { transform:translateX(var(--from-tab)); }
+    42% { transform:translateX(calc(var(--from-tab)*.28)) scaleX(2.15); filter:brightness(1.5); }
+    74% { transform:translateX(calc(var(--from-tab)*-.035)) scaleX(.84); }
+    to { transform:none; }
+  }
+  @keyframes tab-glow {
+    from { opacity:0; transform:scaleY(0); transform-origin:bottom; }
+    38% { opacity:.36; }
+    to { opacity:0; transform:scaleY(1); transform-origin:bottom; }
+  }
+}

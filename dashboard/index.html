@@ -15,8 +15,12 @@
   } catch {}
 </script>
 <style>
-  [data-theme=light] .flight-art { background-image:url('./starfleet-day.webp'); }
-  [data-theme=dark] .flight-art { background-image:url('./starfleet.webp'); }
+  .flight-art {
+    --day-art:url('./starfleet-day.webp');
+    --night-art:url('./starfleet.webp');
+    background-image:var(--day-art),var(--previous-art,none);
+  }
+  [data-theme=dark] .flight-art { background-image:var(--night-art),var(--previous-art,none); }
 </style>
 <meta name="description" content="驾驶战机守卫地球轨道，探索五万多款 Steam 游戏的公开成就与口碑，按玩家标签和游戏类型发现下一款游戏。">
 <link rel="icon" type="image/png" href="/favicon.png">

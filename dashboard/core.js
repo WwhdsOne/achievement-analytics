@@ -1,3 +1,5 @@
+import { assemble } from './motion.js';
+
 const $ = id => document.getElementById(id);
 const fmt = n => (n ?? 0).toLocaleString('en-US');
 let WordCloud;
@@ -12,6 +14,7 @@ function switchView(v) {
   const wasResearch = !$('viewResearch').classList.contains('hidden');
   if (v === 'game') v = 'analysis';
   if (v === 'cloud') v = 'overview';
+  const previous = document.body.dataset.view && document.querySelector('.mast .tab.active');
   if (document.body.dataset.view !== v) window.scrollTo(0,0);
   document.body.dataset.view = v;
   $('viewAnalysis').classList.toggle('hidden', v !== 'analysis');
@@ -29,7 +32,8 @@ function switchView(v) {
     if (tab.classList.contains('active')) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   }
-  const title = location.hash === '#explore' ? '星舰突击' : document.querySelector('.mast .active').textContent;
+  const current = document.querySelector('.mast .active');
+  const title = location.hash === '#explore' ? '星舰突击' : current.textContent;
   document.title = title + ' · 成就星图';
   if (v === 'overview') {
     if (!wasOverview) window.scrollTo(0, 0);
@@ -43,10 +47,9 @@ function switchView(v) {
   if (v === 'research') {
     if (!wasResearch) window.scrollTo(0, 0);
     if (!location.hash.startsWith('#research/')) location.hash = '#research/recommendation';
-    if (window.Research) window.Research.open();
-    return;
-  }
-  if (v !== 'analysis' && location.hash !== '#' + v) location.hash = v;
+    if (window.Research) window.Research.open(wasResearch);
+  } else if (v !== 'analysis' && location.hash !== '#' + v) location.hash = v;
+  if (previous && previous !== current) assemble(previous, current);
 }
 
 function cloudNote(boxId, msg) {

@@ -36,7 +36,7 @@ def check_overflow(page: Page) -> None:
 
 def check_home(page: Page, url: str) -> None:
     """复用首页本次总览响应，核对采集规模、标签口径和窄屏布局。"""
-    page.emulate_media(color_scheme="dark")
+    page.emulate_media(color_scheme="dark", reduced_motion="no-preference")
     with page.expect_response("**/api/overview") as pending:
         page.goto(url + "/#explore", wait_until="networkidle")
     response = pending.value
@@ -49,14 +49,27 @@ def check_home(page: Page, url: str) -> None:
     root = page.locator("html")
     expect(root).to_have_attribute("data-theme", "light")
     expect(toggle).to_have_attribute("aria-checked", "false")
-    toggle.click()
+    toggle.click(position={"x": 12, "y": 15})
     expect(root).to_have_attribute("data-theme", "dark")
+    assert toggle.evaluate("""el => {
+        const style = document.documentElement.style;
+        const x = parseFloat(style.getPropertyValue('--ox'));
+        const y = parseFloat(style.getPropertyValue('--oy'));
+        const far = Math.hypot(Math.max(x, innerWidth-x), Math.max(y, innerHeight-y));
+        const box = el.getBoundingClientRect();
+        return Math.abs(x-box.left-12)<4 && Math.abs(y-box.top-15)<4 &&
+               parseFloat(style.getPropertyValue('--radius')) >= far;
+    }""")
+    expect(page.locator(".theme-halo")).to_have_count(0)
     check_overflow(page)
     page.reload(wait_until="networkidle")
     expect(root).to_have_attribute("data-theme", "dark")
     expect(toggle).to_have_attribute("aria-checked", "true")
+    page.emulate_media(reduced_motion="reduce")
     toggle.press("Space")
     expect(root).to_have_attribute("data-theme", "light")
+    assert not page.locator(".theme-halo").count()
+    page.emulate_media(reduced_motion="no-preference")
     expect(launch).to_be_in_viewport(ratio=1)
 
     def check_numbers(section: str, *fields: str) -> None:
@@ -246,13 +259,26 @@ def main() -> None:
             page.wait_for_function("!document.getElementById('randomGame').disabled")
             expect(page.locator(".game-story-header")).to_be_visible(timeout=30000)
             assert page.url.split("#")[-1].startswith("explore/game/")
+            # 记录浏览器实际收到的入场顺序，避免依赖截图时机。
+            page.evaluate("""() => {
+                const animate = Element.prototype.animate;
+                window.arrivals = [];
+                Element.prototype.animate = function(frames, opts) {
+                    if (opts?.id === 'assemble') arrivals.push(opts.delay);
+                    return animate.call(this, frames, opts);
+                };
+            }""")
             for tab, view in (
                 ("tabQueue", "viewQueue"),
                 ("tabCloud", "viewCloud"),
                 ("tabAnalysis", "viewAnalysis"),
             ):
+                page.evaluate("arrivals.length = 0")
                 page.locator("#" + tab).click()
                 expect(page.locator("#" + view)).to_be_visible()
+                delays = page.evaluate("arrivals")
+                assert len(delays) >= 2 and sorted(set(delays)) == delays
+                check_overflow(page)
                 if tab == "tabCloud":
                     expect(page.locator("#tabCloud")).to_have_text("数据全景")
                     expect(page.locator(".overview-section")).to_have_count(
